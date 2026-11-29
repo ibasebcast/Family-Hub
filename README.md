@@ -28,6 +28,30 @@ New member dashboards are created when members are added or restored from
 backup. Existing dashboards, including user-customized layouts, are never
 overwritten by Family Hub during later integration loads.
 
+## Unified family command center (development build)
+
+The Family Hub **Home** and **Family Hub Display** default views now use one
+full-width, responsive calendar-first command center inspired by family calendar
+products and chore dashboards, with an original implementation:
+
+- Day/week/month calendar with color-coded local family assignments and selected
+  Home Assistant calendars (including Google shared calendars).
+- Current date and time, Home Assistant weather, member balances and a
+  member filter.
+- Today's chore checklist, daily routine steps and progress, reward goals,
+  upcoming meals, shopping items and household announcements.
+- Fullscreen control for landscape touchscreen/tablet displays.
+- The administrator can complete chores, routine steps and shopping items
+  directly from Home. The wall display is strictly read-only, even if opened
+  by an administrator account.
+
+This project is pre-release. Existing stock Home/Display layouts installed by
+earlier development builds are upgraded in place if they still match the old
+bundled layout. A customized view, any other dashboard and all household
+storage are left unchanged. For a new installation the unified view is the
+default from the start. Other Family Hub views remain available for detailed
+editing, planning and approvals.
+
 ## Setup and day-to-day use
 
 After installing the custom repository through HACS, add **Family Hub** under

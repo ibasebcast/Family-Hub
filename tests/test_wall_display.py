@@ -59,15 +59,20 @@ def test_display_requires_an_explicit_unique_user_allowlist():
 def test_display_state_omits_private_data_and_mutation_features():
     state = api._display_state(household())
     assert state["members"] == [
-        {"id":"a", "name":"Member A", "role":"child"},
-        {"id":"b", "name":"Member B", "role":"adult"},
+        {"id":"a", "name":"Member A", "role":"child", "color":"#64748b"},
+        {"id":"b", "name":"Member B", "role":"adult", "color":"#64748b"},
     ]
     assert state["transactions"] == [{"member_id":"a", "amount":20}]
-    assert state["chores"] == [{"id":"chore", "assignee_ids":["a"]}]
+    assert state["chores"] == [{
+        "id":"chore", "title":"Chore", "assignee_ids":["a"],
+        "points":0, "recurrence":"daily",
+        "rotation_days":None, "rotation_start":None,
+    }]
+    assert "Private text" not in str(state)
     assert state["events"] == [
         {"title":"Shared event",
          "starts_at":"2026-10-26T12:00:00+00:00",
-         "ends_at":"2026-10-26T13:00:00+00:00"}
+         "ends_at":"2026-10-26T13:00:00+00:00", "member_ids":[]}
     ]
     assert state["room_entities"] == {}
     assert state["completions"] == []

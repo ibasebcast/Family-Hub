@@ -17,10 +17,11 @@ def family_dashboard():
                 "title": "Home",
                 "path": "home",
                 "icon": "mdi:home-heart",
+                # One full-width surface replaces the former card stack.
+                "type": "panel",
                 "cards": [
-                    {"type": "custom:family-hub-overview-card"},
-                    {"type": "custom:family-hub-announcements-card"},
-                    {"type": "custom:family-hub-weather-card"},
+                    {"type": "custom:family-hub-overview-card",
+                     "default_view": "week"},
                 ],
             },
             {
@@ -34,6 +35,10 @@ def family_dashboard():
                     {"type": "custom:family-hub-routines-card"},
                     {"type": "custom:family-hub-custody-card"},
                     {"type": "custom:family-hub-reminders-card"},
+                    # Detail widgets remain reachable for advanced planning.
+                    # The new Home view does not need to stack these cards.
+                    {"type": "custom:family-hub-announcements-card"},
+                    {"type": "custom:family-hub-weather-card"},
                 ],
             },
             {
@@ -71,9 +76,12 @@ def wall_dashboard():
                 "title": "Today",
                 "path": "today",
                 "icon": "mdi:home-heart",
+                # A landscape tablet uses the entire view for the same
+                # calendar-first interface, with mutations disabled.
+                "type": "panel",
                 "cards": [
-                    {"type": "custom:family-hub-overview-card"},
-                    {"type": "custom:family-hub-weather-card"},
+                    {"type": "custom:family-hub-overview-card",
+                     "default_view": "week", "read_only": True},
                 ],
             },
             {
