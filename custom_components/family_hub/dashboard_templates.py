@@ -18,7 +18,7 @@ def family_dashboard():
                 "path": "home",
                 "icon": "mdi:home-heart",
                 # One full-width surface replaces the former card stack.
-                "panel": True,
+                "type": "panel",
                 "cards": [
                     {"type": "custom:family-hub-overview-card",
                      "default_view": "week"},
@@ -74,7 +74,7 @@ def wall_dashboard():
                 "icon": "mdi:home-heart",
                 # A landscape tablet uses the entire view for the same
                 # calendar-first interface, with mutations disabled.
-                "panel": True,
+                "type": "panel",
                 "cards": [
                     {"type": "custom:family-hub-overview-card",
                      "default_view": "week", "read_only": True},
