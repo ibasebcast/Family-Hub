@@ -380,6 +380,10 @@ class FamilyHubOverviewCard extends FamilyHubBase {
       color:familySourceColor(event.calendar_id),
     }));
     return [...local,...external]
+      // A member filter applies to assigned Family Hub events. External
+      // Google calendars stay visible because those events have no member IDs.
+      .filter(event => !this.filterMember || event.calendar_id ||
+        (event.member_ids || []).includes(this.filterMember))
       .filter(event => event.starts_at && familyDayKey(event.starts_at))
       .sort((a,b) => String(a.starts_at).localeCompare(String(b.starts_at)));
   }
@@ -405,7 +409,7 @@ class FamilyHubOverviewCard extends FamilyHubBase {
 
   pageDays() {
     const cursor = this.cursor;
-    if (this.view === "day") return [new Date(cursor)];
+    if (this.view === "day") return [familyDateFromKey(this.selectedDay)];
     const first = new Date(cursor.getFullYear(),cursor.getMonth(),
       this.view === "month" ? 1 : cursor.getDate(),12);
     const start = new Date(first);
@@ -502,7 +506,7 @@ class FamilyHubOverviewCard extends FamilyHubBase {
       : this.view==="week"
         ? days[0].toLocaleDateString(undefined,{month:"short",day:"numeric"})+" – "+
           days[days.length-1].toLocaleDateString(undefined,{month:"short",day:"numeric"})
-        : this.cursor.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});
+        : selectedDate.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});
     const eventHTML = event => {
       const time = String(event.starts_at).length===10
         ? "All day"
@@ -579,6 +583,8 @@ class FamilyHubOverviewCard extends FamilyHubBase {
         <div class="fh-brand"><span class="eyebrow">Your family, one place</span>
           <h2>Family Hub</h2>
           <small>${readonly?"Family display":"Household command center"}</small></div>
+        <button type="button" class="outline" id="fh-fullscreen"
+          aria-label="Toggle full screen">⛶ Fullscreen</button>
         <div class="fh-date"><div class="fh-clock">
           ${escapeHtml(now.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}))}</div>
           ${escapeHtml(now.toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"}))}
@@ -645,6 +651,18 @@ class FamilyHubOverviewCard extends FamilyHubBase {
       </div>`);
 
     const root = this.shadowRoot;
+    root.querySelector("#fh-fullscreen").onclick = async ()=>{
+      if (typeof document === "undefined") return;
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else if (document.documentElement?.requestFullscreen)
+          await document.documentElement.requestFullscreen();
+      } catch (error) {
+        this.error = "Fullscreen is unavailable in this browser: " +
+          String(error.message || error);
+        this.render();
+      }
+    };
     root.querySelector("#fh-prev").onclick = ()=>this.shift(-1);
     root.querySelector("#fh-next").onclick = ()=>this.shift(1);
     root.querySelector("#fh-today").onclick = ()=>{
