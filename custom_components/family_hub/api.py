@@ -149,7 +149,7 @@ def _display_state(data):
         for member in data["members"]
     ]
     state["chores"] = [
-        {"id": chore["id"], "title": chore["title"],
+        {"id": chore["id"], "title": chore.get("title", "Chore"),
          "assignee_ids": chore["assignee_ids"],
          "points": chore.get("points", 0),
          "recurrence": chore.get("recurrence", "daily"),
