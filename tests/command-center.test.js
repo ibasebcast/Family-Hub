@@ -95,7 +95,7 @@ test("one command center shows calendar, member colors, chores, meals and shoppi
   const html=card.shadowRoot.innerHTML;
   for(const expected of [
     "Family Hub","Today's chores","Feed pets","Family dinner","Bread",
-    "Member One","Member Two","weather.home","week","month","day",
+    "Member One","Member Two","Home weather","week","month","day",
     "Fullscreen",
   ]) {
     assert.ok(html.includes(expected),expected);
@@ -215,3 +215,38 @@ function cardDate(){
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),
     String(d.getDate()).padStart(2,"0")].join("-")+"T12:00:00";
 }
+
+
+test("routine checklist and rewards are integrated into the home command center",()=>{
+  const {card}=makeCard();
+  const day=card.selectedDay;
+  card.data.routines=[{
+    id:"routine-1",title:"Morning steps",member_ids:["one"],
+    steps:[{id:"step-1",title:"Brush teeth"},{id:"step-2",title:"Make bed"}],
+  }];
+  card.data.routine_completions=[{
+    routine_id:"routine-1",step_id:"step-1",member_id:"one",day,
+  }];
+  card.data.rewards=[{id:"reward-1",title:"Family activity",cost:50}];
+  card.render();
+  const html=card.shadowRoot.innerHTML;
+  assert.match(html,/Today's routines/);
+  assert.match(html,/Brush teeth/);
+  assert.match(html,/Make bed/);
+  assert.match(html,/data-routine="routine-1"/);
+  assert.match(html,/Family activity/);
+  assert.match(html,/Rewards/);
+});
+
+test("authorized wall dashboard shows routines but no completion buttons",()=>{
+  const {card}=makeCard({admin:false,config:{read_only:true}});
+  card.data.routines=[{
+    id:"routine-1",title:"Night routine",member_ids:["one"],
+    steps:[{id:"step-1",title:"Prepare tomorrow"}],
+  }];
+  card.render();
+  const html=card.shadowRoot.innerHTML;
+  assert.match(html,/Prepare tomorrow/);
+  assert.doesNotMatch(html,/data-routine=/);
+  assert.doesNotMatch(html,/data-claim=/);
+});
