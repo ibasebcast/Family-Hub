@@ -35,6 +35,10 @@ def family_dashboard():
                     {"type": "custom:family-hub-routines-card"},
                     {"type": "custom:family-hub-custody-card"},
                     {"type": "custom:family-hub-reminders-card"},
+                    # Detail widgets remain reachable for advanced planning.
+                    # The new Home view does not need to stack these cards.
+                    {"type": "custom:family-hub-announcements-card"},
+                    {"type": "custom:family-hub-weather-card"},
                 ],
             },
             {
