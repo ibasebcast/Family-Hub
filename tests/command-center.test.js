@@ -144,6 +144,9 @@ test("week/month/day navigation and all-day Google events use local dates",()=>{
       {calendar_id:"calendar.shared",title:"School holiday",
         starts_at:"2026-11-25",ends_at:"2026-11-26"},
     ]});
+    card._hass.states["calendar.shared"] = {
+      state:"on",attributes:{friendly_name:"Shared calendar"}
+    };
     card.cursor=new Date(2026,10,24,12);
     card.selectedDay="2026-11-24";
     const events=card.familyEvents();
