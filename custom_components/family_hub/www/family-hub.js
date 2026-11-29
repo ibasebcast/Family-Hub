@@ -574,6 +574,43 @@ class FamilyHubOverviewCard extends FamilyHubBase {
     const mealRows=(data.meals||[]).filter(item=>item.day===today)
       .map(item=>`<div class="fh-row"><span>${escapeHtml(item.title)}</span>
         <small>${escapeHtml(item.meal_type)}</small></div>`).join("");
+
+    const routines=(data.routines||[]).flatMap(routine=>
+      (routine.member_ids||[]).flatMap(memberId=>{
+        const member=members.find(m=>m.id===memberId);
+        if (!member || (this.filterMember && this.filterMember!==memberId)) return [];
+        return (routine.steps||[]).map(step=>{
+          const done=(data.routine_completions||[]).some(item=>
+            item.routine_id===routine.id && item.step_id===step.id &&
+            item.member_id===memberId && item.day===today);
+          return {routine,member,step,done};
+        });
+      }));
+    const routineDone=routines.filter(item=>item.done).length;
+    const routineRows=routines.slice(0,5).map(({routine,member,step,done})=>`
+      <div class="fh-row fh-task" style="--fh-color:${familyColor(member.color)}">
+        <span class="fh-task-tag"></span><span class="fh-task-info">
+          <b>${escapeHtml(step.title)}</b>
+          <small>${escapeHtml(member.name)} · ${escapeHtml(routine.title)}</small></span>
+        ${readonly ? `<small>${done?"✓":"To do"}</small>`
+          : `<button type="button" data-routine="${escapeHtml(routine.id)}"
+            data-step="${escapeHtml(step.id)}"
+            data-routine-member="${escapeHtml(member.id)}"
+            ${done?"disabled":""}>${done?"✓":"Done"}</button>`}
+      </div>`).join("");
+    const selectedMember=members.find(m=>m.id===this.filterMember);
+    const selectedBalance=selectedMember?balance(selectedMember.id):0;
+    const rewardRows=(data.rewards||[]).slice(0,3).map(reward=>{
+      const cost=Number(reward.cost)||0;
+      const percent=selectedMember && cost>0
+        ? Math.min(100,Math.round(100*selectedBalance/cost)) : 0;
+      return `<div class="fh-row"><span>
+        <strong>${escapeHtml(reward.title)}</strong>
+        ${selectedMember?`<small>${percent}% of goal · ${escapeHtml(selectedMember.name)}</small>
+          <span class="fh-progress" style="display:block;width:100%">
+            <span style="width:${percent}%"></span></span>`:""}
+      </span><small>${cost} ${currency}</small></div>`;
+    }).join("");
     const announcement=(data.announcements||[]).filter(item=>
       !item.expires_at||Date.parse(item.expires_at)>now.getTime()).slice(0,2);
     const statusText = this.calendarError
@@ -634,6 +671,17 @@ class FamilyHubOverviewCard extends FamilyHubBase {
             ${taskRows||'<p class="fh-empty">No chores scheduled today.</p>'}
             ${tasks.length>8?`<p class="fh-note">+${tasks.length-8} more chores</p>`:""}
           </section>
+          <section class="fh-panel">
+            <div class="fh-headrow"><h3>Today's routines</h3>
+              <span class="count">${routineDone}/${routines.length}</span></div>
+            ${routineRows||'<p class="fh-empty">No routine steps today.</p>'}
+            ${routines.length>5?`<p class="fh-note">+${routines.length-5} more steps</p>`:""}
+          </section>
+          <section class="fh-panel">
+            <div class="fh-headrow"><h3>Rewards</h3>
+              <span class="count">${(data.rewards||[]).length} available</span></div>
+            ${rewardRows||'<p class="fh-empty">No rewards configured yet.</p>'}
+          </section>
           <section class="fh-panel"><div class="fh-headrow"><h3>Meals today</h3></div>
             ${mealRows||'<p class="fh-empty">Nothing planned today.</p>'}</section>
           <section class="fh-panel"><div class="fh-headrow"><h3>Shopping</h3>
@@ -687,6 +735,14 @@ class FamilyHubOverviewCard extends FamilyHubBase {
       root.querySelectorAll("[data-claim]").forEach(button=>{
         button.onclick=()=>this.mutate("claim_chore",{
           chore_id:button.dataset.claim,member_id:button.dataset.assignee
+        });
+      });
+      root.querySelectorAll("[data-routine]").forEach(button=>{
+        button.onclick=()=>this.mutate("complete_routine_step",{
+          routine_id:button.dataset.routine,
+          step_id:button.dataset.step,
+          member_id:button.dataset.routineMember,
+          day:today
         });
       });
       root.querySelectorAll("[data-shop]").forEach(input=>{
