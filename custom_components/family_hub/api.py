@@ -139,14 +139,30 @@ def _display_state(data):
     Home Assistant user who should see the shared family display.
     """
     state = empty_household()
+    # The display account is explicitly allowlisted by an administrator.
+    # Expose only shared presentation fields, never account links, audit
+    # details, private notes or pending approval information.
     state["members"] = [
         {"id": member["id"], "name": member["name"],
-         "role": member.get("role", "child")}
+         "role": member.get("role", "child"),
+         "color": member.get("color", "#64748b")}
         for member in data["members"]
     ]
     state["chores"] = [
-        {"id": chore["id"], "assignee_ids": chore["assignee_ids"]}
+        {"id": chore["id"], "title": chore["title"],
+         "assignee_ids": chore["assignee_ids"],
+         "points": chore.get("points", 0),
+         "recurrence": chore.get("recurrence", "daily"),
+         "rotation_days": chore.get("rotation_days"),
+         "rotation_start": chore.get("rotation_start")}
         for chore in data["chores"]
+    ]
+    # Only the completed marker is shared. Pending and rejected approvals,
+    # reviewer identities and timestamped audit history remain private.
+    state["completions"] = [
+        {"chore_id": item["chore_id"], "member_id": item["member_id"],
+         "period": item["period"], "status": "approved"}
+        for item in data["completions"] if item.get("status") == "approved"
     ]
     state["transactions"] = [
         {"member_id": item["member_id"], "amount": item["amount"]}
