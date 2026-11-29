@@ -12,6 +12,11 @@ def test_family_template_contains_only_registered_custom_cards():
 
     config = family_dashboard()
     assert config["title"] == "Family Hub"
+    assert config["views"][0]["type"] == "panel"
+    assert config["views"][0]["cards"] == [{
+        "type": "custom:family-hub-overview-card",
+        "default_view": "week",
+    }]
     assert [view["path"] for view in config["views"]] == [
         "home", "planning", "approvals", "manage"
     ]
@@ -40,6 +45,12 @@ def test_member_templates_have_stable_unique_paths_and_explicit_scope():
     assert result == templates_for_members(members)
     assert result["family"]["url_path"] == "family-hub"
     assert result["wall"]["url_path"] == "family-hub-wall"
+    assert result["wall"]["config"]["views"][0]["type"] == "panel"
+    assert result["wall"]["config"]["views"][0]["cards"] == [{
+        "type": "custom:family-hub-overview-card",
+        "default_view": "week",
+        "read_only": True,
+    }]
     assert result["wall"]["config"]["views"][1]["cards"][0]["read_only"] is True
     assert len(result["members"]) == 2
 
