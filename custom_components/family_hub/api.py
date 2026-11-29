@@ -168,9 +168,29 @@ def _display_state(data):
         {"member_id": item["member_id"], "amount": item["amount"]}
         for item in data["transactions"]
     ]
+    state["routines"] = [
+        {"id": routine["id"], "title": routine["title"],
+         "member_ids": routine["member_ids"],
+         "steps": [
+             {"id": step["id"], "title": step["title"]}
+             for step in routine["steps"]
+         ]}
+        for routine in data["routines"]
+    ]
+    state["routine_completions"] = [
+        {"routine_id": item["routine_id"], "step_id": item["step_id"],
+         "member_id": item["member_id"], "day": item["day"]}
+        for item in data["routine_completions"]
+    ]
+    state["rewards"] = [
+        {"id": reward["id"], "title": reward["title"],
+         "cost": reward["cost"]}
+        for reward in data["rewards"]
+    ]
     state["events"] = [
         {"title": event["title"], "starts_at": event["starts_at"],
-         "ends_at": event["ends_at"]}
+         "ends_at": event["ends_at"],
+         "member_ids": event.get("member_ids", [])}
         for event in data["events"]
     ]
     state["shopping"] = [
