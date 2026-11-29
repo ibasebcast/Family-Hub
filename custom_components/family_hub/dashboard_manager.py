@@ -4,11 +4,12 @@ Home Assistant's dashboard collection owns the metadata, sidebar panels and
 storage lifecycle. Creating a second collection or editing .storage directly
 would bypass its change listeners and risk losing other dashboards.
 
-Only dashboards that do not already exist are created. Existing dashboards,
-including user-modified Family Hub dashboards, are never rewritten.
+Only missing dashboards are created. The recognized pre-release stock home and
+wall layouts can be upgraded in place; user-modified views are never replaced.
 """
 
 import asyncio
+from copy import deepcopy
 import logging
 
 from homeassistant.components import frontend, websocket_api
@@ -42,11 +43,66 @@ def _live_dashboard_collection(hass):
     return live
 
 
+async def _upgrade_pre_release_layout(path, dashboard):
+    """Replace only the recognizable old stock home/wall view.
+
+    Family Hub has not reached a stable release. Early testing installs used
+    a stacked overview, weather and announcement cards. They need one small,
+    targeted view upgrade to show the new calendar-first command center.
+    This does not touch other views, member dashboards or household storage.
+    Any edited/custom view that differs from the stock cards is left alone.
+    """
+    legacy = {
+        "family-hub": [
+            {"type": "custom:family-hub-overview-card"},
+            {"type": "custom:family-hub-announcements-card"},
+            {"type": "custom:family-hub-weather-card"},
+        ],
+        "family-hub-wall": [
+            {"type": "custom:family-hub-overview-card"},
+            {"type": "custom:family-hub-weather-card"},
+        ],
+    }
+    if path not in legacy or not hasattr(dashboard, "async_load"):
+        return False
+    try:
+        current = await dashboard.async_load(False)
+    except Exception:
+        # Missing/unavailable dashboard config is not an invitation to
+        # recreate it or replace user content.
+        _LOGGER.warning("Unable to inspect existing dashboard %s", path)
+        return False
+    if not isinstance(current, dict):
+        return False
+    views = current.get("views")
+    if not isinstance(views, list) or not views:
+        return False
+    home = views[0]
+    if not isinstance(home, dict) or home.get("cards") != legacy[path]:
+        return False
+    if home.get("type") == "panel":
+        return False
+
+    updated = deepcopy(current)
+    first = updated["views"][0]
+    first.pop("panel", None)
+    first["type"] = "panel"
+    first["cards"] = [{
+        "type": "custom:family-hub-overview-card",
+        "default_view": "week",
+        **({"read_only": True} if path == "family-hub-wall" else {}),
+    }]
+    await dashboard.async_save(updated)
+    _LOGGER.info("Upgraded pre-release Family Hub %s to unified view", path)
+    return True
+
+
 async def async_ensure_dashboards(hass, members):
     """Create missing shared/member dashboards and return their count.
 
-    This function may run repeatedly. Existing configurations are never
-    changed, and failures writing a newly created dashboard are rolled back.
+    This function may run repeatedly. Recognized early stock home/wall layouts
+    upgrade in place, while customized and independent views stay unchanged.
+    Failures writing a newly created dashboard are rolled back.
     Member dashboard creation uses current stored member IDs, not sample data.
     """
     if getattr(getattr(hass, "config", None), "recovery_mode", False):
@@ -74,8 +130,18 @@ async def async_ensure_dashboards(hass, members):
                 or path in lovelace.dashboards
                 or frontend.async_panel_exists(hass, path)
             ):
-                # Another integration, YAML config or user may own this path.
-                # Never replace it or adopt it as our own.
+                # Upgrade only known early stock home/wall layouts. Never
+                # overwrite customized views, independent dashboards or
+                # anything that does not match our old bundled template.
+                if path in existing and path in lovelace.dashboards:
+                    try:
+                        await _upgrade_pre_release_layout(
+                            path, lovelace.dashboards[path]
+                        )
+                    except Exception:
+                        _LOGGER.exception(
+                            "Unable to upgrade stock Family Hub view %s", path
+                        )
                 continue
 
             metadata = {
