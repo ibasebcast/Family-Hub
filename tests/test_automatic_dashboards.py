@@ -28,6 +28,11 @@ class FakeDashboard:
         self.fail_save = fail_save
         self.save_count = 0
 
+    async def async_load(self, force=False):
+        if self.saved is None:
+            raise ValueError("Dashboard is not initialized")
+        return deepcopy(self.saved)
+
     async def async_save(self, config):
         self.save_count += 1
         if self.fail_save:
@@ -170,3 +175,69 @@ def test_live_collection_is_resolved_from_real_ha_websocket_handler():
         }
     )
     assert dashboard_manager._live_dashboard_collection(hass) is real_collection
+
+
+@pytest.mark.asyncio
+async def test_stock_pre_release_dashboards_upgrade_without_removing_other_views():
+    """An early dev build must receive the new full-width command center."""
+    hass, collection, _ = fake_hass()
+    with (
+        patch.object(dashboard_manager, "_live_dashboard_collection", return_value=collection),
+        patch.object(dashboard_manager.frontend, "async_panel_exists", return_value=False),
+    ):
+        await dashboard_manager.async_ensure_dashboards(hass, [])
+        first = hass.data[LOVELACE_DATA].dashboards["family-hub"]
+        wall = hass.data[LOVELACE_DATA].dashboards["family-hub-wall"]
+
+        # Recreate the exact stock templates from before the redesign.
+        first.saved["views"][0].pop("type", None)
+        first.saved["views"][0]["cards"] = [
+            {"type": "custom:family-hub-overview-card"},
+            {"type": "custom:family-hub-announcements-card"},
+            {"type": "custom:family-hub-weather-card"},
+        ]
+        wall.saved["views"][0].pop("type", None)
+        wall.saved["views"][0]["cards"] = [
+            {"type": "custom:family-hub-overview-card"},
+            {"type": "custom:family-hub-weather-card"},
+        ]
+        # An extra user-added planning view must remain unchanged.
+        first.saved["views"][1]["title"] = "Edited planning"
+        assert await dashboard_manager.async_ensure_dashboards(hass, []) == 0
+
+        assert first.saved["views"][0]["type"] == "panel"
+        assert first.saved["views"][0]["cards"] == [{
+            "type": "custom:family-hub-overview-card",
+            "default_view": "week",
+        }]
+        assert first.saved["views"][1]["title"] == "Edited planning"
+        assert wall.saved["views"][0]["type"] == "panel"
+        assert wall.saved["views"][0]["cards"][0]["read_only"] is True
+        assert first.save_count == 2
+        assert wall.save_count == 2
+        # A second startup does not rewrite or reset the new layout.
+        assert await dashboard_manager.async_ensure_dashboards(hass, []) == 0
+        assert first.save_count == 2
+
+
+@pytest.mark.asyncio
+async def test_customized_home_and_wall_views_are_not_overwritten():
+    hass, collection, _ = fake_hass()
+    with (
+        patch.object(dashboard_manager, "_live_dashboard_collection", return_value=collection),
+        patch.object(dashboard_manager.frontend, "async_panel_exists", return_value=False),
+    ):
+        await dashboard_manager.async_ensure_dashboards(hass, [])
+        home = hass.data[LOVELACE_DATA].dashboards["family-hub"]
+        wall = hass.data[LOVELACE_DATA].dashboards["family-hub-wall"]
+        home.saved["views"][0]["cards"] = [
+            {"type": "custom:family-hub-overview-card", "custom_option": True},
+        ]
+        wall.saved["views"][0]["cards"] = [{"type": "markdown", "content": "Custom"}]
+        before_home = deepcopy(home.saved)
+        before_wall = deepcopy(wall.saved)
+        await dashboard_manager.async_ensure_dashboards(hass, [])
+        assert home.saved == before_home
+        assert wall.saved == before_wall
+        assert home.save_count == 1
+        assert wall.save_count == 1
