@@ -34,7 +34,7 @@ CARDS = {
 
 MUTATION_FEATURES = {
     "household": {"add_member", "edit_record", "delete_record"},
-    "chores": {"add_chore", "claim_chore", "review_chore"},
+    "chores": {"add_chore", "claim_chore", "unclaim_chore", "review_chore"},
     "rewards": {"add_reward", "redeem_reward", "review_redemption"},
     "daily_routines": {"add_routine", "complete_routine_step", "set_presence"},
     "custody_rotations": {"add_rotation"},

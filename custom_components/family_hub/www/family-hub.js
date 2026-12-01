@@ -457,7 +457,7 @@ class FamilyHubOverviewCard extends FamilyHubBase {
         if (!member || (this.filterMember && memberId !== this.filterMember)) continue;
         const completion = (data.completions || []).find(c=>
           c.member_id === memberId && c.chore_id === chore.id &&
-          c.period === period && c.status !== "rejected");
+          c.period === period && !["rejected","undone"].includes(c.status));
         tasks.push({chore,member,completion,
           away:data.presence?.[memberId] === false});
       }
@@ -559,7 +559,10 @@ class FamilyHubOverviewCard extends FamilyHubBase {
           ${completion?" · "+escapeHtml(status):""}</small></span>
         ${!readonly ? `<button type="button" data-claim="${escapeHtml(chore.id)}"
           data-assignee="${escapeHtml(member.id)}"
-          ${completion||away?"disabled":""}>${completion ? "✓" : away ? "Away" : "Done"}</button>` :
+          ${completion||away?"disabled":""}>${completion ? "✓" : away ? "Away" : "Done"}</button>` +
+          (completion ? `<button type="button" class="outline"
+            data-undo="${escapeHtml(completion.id)}"
+            data-undo-member="${escapeHtml(member.id)}">Undo</button>` : "") :
           `<small>${completion?"✓":""}</small>`}
       </div>`;
     }).join("");
@@ -732,6 +735,12 @@ class FamilyHubOverviewCard extends FamilyHubBase {
     });
     // No controls are ever generated on a wall display or for non-admins.
     if (!readonly) {
+      root.querySelectorAll("[data-undo]").forEach(button=>{
+        button.onclick=()=>this.mutate("unclaim_chore",{
+          completion_id:button.dataset.undo,
+          member_id:button.dataset.undoMember,
+        });
+      });
       root.querySelectorAll("[data-claim]").forEach(button=>{
         button.onclick=()=>this.mutate("claim_chore",{
           chore_id:button.dataset.claim,member_id:button.dataset.assignee
@@ -803,15 +812,18 @@ class FamilyHubMemberCard extends FamilyHubBase {
       const period = chore.recurrence === "once" ? "once" :
         chore.recurrence === "weekly" ? dateKey(monday) : dateKey(today);
       const claimed = (data.completions || []).find(c => c.chore_id === chore.id &&
-        c.member_id === member.id && c.period === period && c.status !== "rejected");
+        c.member_id === member.id && c.period === period && !["rejected","undone"].includes(c.status));
       if (claimed) doneCount++;
       return `<div class="item">
       <div><strong>${escapeHtml(chore.title)}</strong>
       <div class="muted">${escapeHtml(chore.recurrence)} · ${chore.points} points</div></div>
-      <button data-chore="${escapeHtml(chore.id)}"
-        ${claimed || inactive || away ? "disabled" : ""}>${away ? "Paused while away"
-          : inactive ? "Not your turn"
-          : claimed ? escapeHtml(claimed.status) : "Claim"}</button>
+      ${claimed
+        ? `<span class="muted">${escapeHtml(claimed.status)}</span>
+          <button class="outline" type="button"
+            data-undo="${escapeHtml(claimed.id)}">Undo</button>`
+        : `<button data-chore="${escapeHtml(chore.id)}"
+          ${inactive || away ? "disabled" : ""}>${away ? "Paused while away"
+            : inactive ? "Not your turn" : "Claim"}</button>`}
     </div>`; }).join("");
     const total = (data.transactions || []).filter(t => t.member_id === member.id)
       .reduce((sum,t) => sum + t.amount,0);
@@ -843,6 +855,10 @@ class FamilyHubMemberCard extends FamilyHubBase {
     this.shadowRoot.querySelectorAll("[data-chore]").forEach(button =>
       button.addEventListener("click", () => this.mutate("claim_chore", {
         chore_id:button.dataset.chore, member_id:member.id
+      })));
+    this.shadowRoot.querySelectorAll("[data-undo]").forEach(button =>
+      button.addEventListener("click", () => this.mutate("unclaim_chore", {
+        completion_id:button.dataset.undo, member_id:member.id,
       })));
     this.shadowRoot.querySelectorAll("[data-reward]").forEach(button =>
       button.addEventListener("click", () => this.mutate("redeem_reward", {
