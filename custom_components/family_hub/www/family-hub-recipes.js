@@ -2,6 +2,14 @@
 (() => {
   const esc = x => String(x ?? "").replace(/[&<>"']/g, c =>
     ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  // The labels match the server's allowlisted protein filters. No browser
+  // URLs, recipe API keys or free-form provider endpoints are constructed.
+  const PROTEINS = [
+    ["chicken","Chicken"],["beef","Beef"],["pork","Pork"],
+    ["turkey","Turkey"],["fish","Fish & seafood"],["shrimp","Shrimp / prawns"],
+    ["salmon","Salmon"],["lamb","Lamb"],["tofu","Tofu"],
+    ["eggs","Eggs"],["beans","Beans & chickpeas"],
+  ];
   const units = ["item","cup","tbsp","tsp","ml","l","g","kg","oz","lb"];
   const unitsHTML = active => units.map(u=>`<option ${u===active?"selected":""}>${u}</option>`).join("");
   const num = n => Number(n).toLocaleString(undefined,{maximumFractionDigits:3});
@@ -13,7 +21,8 @@
       this._hass=null;this.data={recipes:[],pantry:[]};this.tab="recipes";
       this.selected=null;this.servings=4;this.checklist=[];this.overrides={};
       this.editor=null;this.pantryEdit=null;this.results=[];
-      this.query="";this.error="";this.notice="";this.busy=false;this.seq=0;
+      this.query="";this.protein="chicken";this.resultMode="";
+      this.error="";this.notice="";this.busy=false;this.seq=0;
     }
     setConfig(config) { this.config=config||{};this.render(); }
     set hass(value) {
@@ -87,11 +96,30 @@
     }
     async search(query) {
       this.query=query.trim();if(!this.query)return;
+      this.resultMode="name";
       try{
         this.results=await this._hass.callWS({type:"family_hub/recipe_search",
           query:this.query});
         this.error="";this.notice=this.results.length+" recipes found";
-      }catch(e){this.error=String(e.message||e);}
+      }catch(e){this.results=[];this.error=String(e.message||e);}
+      this.render();
+    }
+    async browseProtein(protein) {
+      if (!PROTEINS.some(([id])=>id===protein)) {
+        this.error="Choose a main protein";this.render();return;
+      }
+      this.protein=protein;
+      this.resultMode="protein";
+      try {
+        this.results=await this._hass.callWS({
+          type:"family_hub/recipe_protein_search",protein
+        });
+        const label=PROTEINS.find(([id])=>id===protein)[1];
+        this.notice=this.results.length
+          ? `${this.results.length} ${label.toLowerCase()} recipes found`
+          : `No recipes found for ${label.toLowerCase()} in this provider`;
+        this.error="";
+      }catch(e){this.results=[];this.error=String(e.message||e);}
       this.render();
     }
     async importMeal(id) {
@@ -127,19 +155,53 @@
     }
     recipesHTML() {
       const recipes=this.data.recipes||[],selected=this.recipe;
-      const results=this.results.map(x=>`<div class="line">
-        <span><strong>${esc(x.title)}</strong><small>${esc(x.category)} ·
-          ${esc(x.area)} · TheMealDB</small></span>
-        <button class="secondary" data-import="${esc(x.id)}">Save recipe</button>
-      </div>`).join("");
-      return `<section class="panel"><h3>Find recipes</h3>
+      const results=this.results.map(x=>{
+        const image=typeof x.image==="string" &&
+          /^https:\/\/(?:www\.)?themealdb\.com\/images\/[a-zA-Z0-9_/.%-]+$/.test(x.image)
+          ? `<img class="meal-thumb" src="${esc(x.image)}"
+              alt="" loading="lazy">` : "";
+        const description=[x.category,x.area,x.provider].filter(Boolean).join(" · ");
+        return `<div class="line recipe-result">${image}
+          <span><strong>${esc(x.title)}</strong>
+            <small>${esc(description)}</small></span>
+          <button class="secondary" data-import="${esc(x.id)}">Save recipe</button>
+        </div>`;
+      }).join("");
+      return `<section class="panel protein-panel">
+        <h3>What's the main protein?</h3>
+        <p class="muted">Choose what you're cooking with, then browse dishes
+          featuring that protein. Recipes can be saved and used with Pantry.</p>
+        <form id="protein-search" class="search protein-search">
+          <label class="protein-label">Main protein
+            <select name="protein" aria-label="Main protein">
+              ${PROTEINS.map(([id,label])=>`<option value="${id}"
+                ${id===this.protein?"selected":""}>${esc(label)}</option>`).join("")}
+            </select>
+          </label>
+          <button class="primary" type="submit">Find recipes</button>
+        </form>
+        <div class="protein-chips" aria-label="Quick protein choices">
+          ${PROTEINS.slice(0,8).map(([id,label])=>`<button type="button"
+            class="secondary" data-main-protein="${id}"
+            aria-pressed="${this.protein===id}">${esc(label)}</button>`).join("")}
+        </div>
+        <h4>Or search by recipe name</h4>
         <form id="search" class="search">
           <input name="query" minlength="2" required
-            placeholder="Search recipes by name…" value="${esc(this.query)}">
-          <button class="primary">Search</button></form>
-        ${results?'<div class="items">'+results+"</div>":""}
-        <p class="muted">TheMealDB preview catalog. Imported recipes can be edited.
-          The provider's free key is for development, not a public release.</p>
+            aria-label="Recipe name" placeholder="e.g. chicken curry"
+            value="${esc(this.query)}">
+          <button class="secondary" type="submit">Search names</button>
+        </form>
+        ${this.resultMode ? `<p class="muted" role="status">
+          ${this.resultMode==="protein" ?
+            "Protein: "+esc(PROTEINS.find(([id])=>id===this.protein)?.[1]||this.protein)
+            : "Name search: "+esc(this.query)} ·
+          ${this.results.length} results</p>` : ""}
+        ${results ? '<div class="items">'+results+"</div>" :
+          this.resultMode && !this.error ? '<p class="muted">No matching recipes in this catalog.</p>' : ""}
+        <p class="muted">TheMealDB development catalog. Ingredient filtering
+          reflects the provider's listings and may have limited results for
+          less common proteins. Imported recipes are fully editable.</p>
       </section>
       <section class="panel"><div class="heading"><h3>Family recipes</h3>
         <button id="new-recipe" class="primary">New recipe</button></div>
@@ -250,6 +312,17 @@
         .check input{width:20px;height:20px;flex-shrink:0}
         .status{flex:0 0 auto!important;font-size:.77rem}
         .search{display:flex;gap:8px;margin-top:10px}
+        .protein-panel{background:var(--secondary-background-color,#8881)}
+        .protein-label{flex:1;min-width:180px;display:flex;flex-direction:column;
+          gap:5px;font-size:.86rem;font-weight:650}
+        .protein-chips{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 18px}
+        .protein-chips button{min-height:34px;padding:6px 12px;font-size:.8rem}
+        .protein-chips button[aria-pressed=true]{border-color:var(--primary-color,#03a9f4)}
+        .protein-panel h4{margin-top:15px}
+        .meal-thumb{width:60px;height:60px;object-fit:cover;
+          border-radius:10px;flex-shrink:0}
+        .recipe-result{flex-wrap:nowrap}
+        .recipe-result .secondary{flex:0 0 auto}
         .search input{flex:1}
         .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
           gap:12px;margin:12px 0;align-items:end}
@@ -286,6 +359,14 @@
         this.tab=b.dataset.tab;this.error="";this.render();
       });
       if(!admin)return;
+      const proteinSearch=root.querySelector("#protein-search");
+      if(proteinSearch)proteinSearch.onsubmit=e=>{
+        e.preventDefault();
+        this.browseProtein(proteinSearch.elements.namedItem("protein").value);
+      };
+      root.querySelectorAll("[data-main-protein]").forEach(button=>{
+        button.onclick=()=>this.browseProtein(button.dataset.mainProtein);
+      });
       const search=root.querySelector("#search");
       if(search)search.onsubmit=e=>{
         e.preventDefault();this.search(search.elements.namedItem("query").value);
