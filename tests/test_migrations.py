@@ -13,7 +13,7 @@ def test_v1_migration_preserves_records_and_source():
     source["future_extension"] = {"enabled": True}
     original = deepcopy(source)
     migrated = migrate_household(source)
-    assert migrated["schema_version"] == 3
+    assert migrated["schema_version"] == 4
     assert migrated["reminders"] == []
     assert migrated["settings"]["display_user_ids"] == []
     assert migrated["members"] == source["members"]
@@ -44,7 +44,7 @@ def test_v2_migration_backfills_reminders_without_resetting_household():
     source["settings"].pop("display_user_ids")
     source["members"] = [{"id": "generic-member", "name": "Generic"}]
     migrated = migrate_household(source)
-    assert migrated["schema_version"] == 3
+    assert migrated["schema_version"] == 4
     assert migrated["members"] == source["members"]
     assert migrated["reminders"] == []
     assert migrated["settings"]["display_user_ids"] == []
