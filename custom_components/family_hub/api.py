@@ -112,6 +112,8 @@ COMMANDS = {
     }),
     "update_settings": (update_settings, {
         vol.Optional("currency_name"): str,
+        vol.Optional("mass_unit"): str,
+        vol.Optional("volume_unit"): str,
         vol.Optional("calendar_entities"): [str],
         vol.Optional("display_user_ids"): [str],
     }),
