@@ -105,7 +105,13 @@ def _ingredient(value):
     name = _name(value.get("name"))
     amount = _number(value.get("amount"))
     unit = _unit(value.get("unit", "item"))
-    return {"name": name, "amount": float(amount), "unit": unit}
+    record = {"name": name, "amount": float(amount), "unit": unit}
+    if value.get("uncertain"):
+        note = value.get("note", "")
+        if not isinstance(note, str) or len(note) > 100:
+            raise ValueError("Unknown ingredient measure must be text")
+        record.update({"uncertain": True, "note": note})
+    return record
 
 
 def _pantry_stock(data):
@@ -245,7 +251,11 @@ def recipe_checklist(data, *, recipe_id, servings, overrides=None):
         dim, factor = _factor(ingredient["unit"])
         key = (ingredient["name"].casefold(), dim)
         required = needed * factor
-        available = min(required, stock.get(key, Decimal("0")))
+        # Unparsed external measurements such as "a handful" are never
+        # treated as equivalent to a measured item in the pantry.
+        available = Decimal("0") if ingredient.get("uncertain") else min(
+            required, stock.get(key, Decimal("0"))
+        )
         stock[key] = max(Decimal("0"), stock.get(key, Decimal("0")) - available)
         auto_missing = (required - available) / factor
         override = overrides.get(str(index))
@@ -258,11 +268,13 @@ def recipe_checklist(data, *, recipe_id, servings, overrides=None):
             "missing": float(missing),
             "have": missing == 0,
             "override": override,
+            "note": ingredient.get("note", ""),
+            "uncertain": bool(ingredient.get("uncertain")),
         })
     return result
 
 
-def _merge_shopping(result, *, recipe_id, line_index, name, amount, unit):
+def _merge_shopping(result, *, recipe_id, line_index, name, amount, unit, note=""):
     """Combine recipe-generated items and avoid duplicate button presses."""
     token = f"{recipe_id}:{line_index}"
     existing = next(
@@ -278,14 +290,26 @@ def _merge_shopping(result, *, recipe_id, line_index, name, amount, unit):
          and item.get("recipe_lines")
          and item["title"].casefold() == name.casefold()
          and item.get("unit") == unit
+         and not note and not item.get("measure_note")
          and "numeric_quantity" in item),
         None,
     )
+    if note:
+        # A measure such as "to taste" cannot be safely combined as a number.
+        # It still participates in duplicate-click protection above.
+        result["shopping"].append({
+            "id": new_id(), "title": name, "category": "Ingredients",
+            "unit": unit, "quantity": note, "measure_note": note,
+            "recipe_lines": [token],
+            "checked": False, "created_at": timestamp(),
+        })
+        return True
     if target is None:
         result["shopping"].append({
             "id": new_id(), "title": name, "category": "Ingredients",
             "unit": unit, "numeric_quantity": float(amount),
-            "quantity": f"{_format_amount(amount)} {unit}",
+            "quantity": note or f"{_format_amount(amount)} {unit}",
+            "measure_note": note,
             "recipe_lines": [token],
             "checked": False, "created_at": timestamp(),
         })
@@ -314,6 +338,7 @@ def add_recipe_missing_to_shopping(data, *, recipe_id, servings, overrides=None)
             result, recipe_id=recipe_id, line_index=item["index"],
             name=item["name"], unit=item["unit"],
             amount=_number(item["missing"]),
+            note=item["note"] if item["uncertain"] else "",
         )
     return result
 
