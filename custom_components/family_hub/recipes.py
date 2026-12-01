@@ -94,6 +94,28 @@ def _factor(unit):
     return dimension, factor
 
 
+def preferred_measurement(amount, unit, settings=None):
+    """Convert for display without rewriting a recipe or inventory record.
+
+    A default mass/volume unit never changes stored units or crosses mass
+    and volume boundaries. Pantry quantities and recipe shopping arithmetic
+    therefore retain their original precision and provenance.
+    """
+    normalized = _unit(unit)
+    dimension, factor = _factor(normalized)
+    choices = settings or {}
+    preferred = (
+        choices.get("mass_unit", "oz") if dimension == "mass" else
+        choices.get("volume_unit", "cup") if dimension == "volume" else
+        "item"
+    )
+    if preferred not in _UNIT or _factor(preferred)[0] != dimension:
+        preferred = normalized
+    _, target_factor = _factor(preferred)
+    converted = _number(amount, zero=True) * factor / target_factor
+    return float(converted), preferred
+
+
 def _format_amount(amount):
     result = format(amount.quantize(Decimal(".001")).normalize(), "f")
     return result if result != "-0" else "0"
@@ -289,7 +311,20 @@ def recipe_checklist(data, *, recipe_id, servings, overrides=None):
         stock[key] = max(Decimal("0"), stock.get(key, Decimal("0")) - available)
         auto_missing = (required - available) / factor
         missing = (Decimal("0") if override else needed) if override is not None else auto_missing
+        display_required, display_unit = preferred_measurement(
+            needed, ingredient["unit"], data.get("settings")
+        )
+        display_pantry, _ = preferred_measurement(
+            available / factor, ingredient["unit"], data.get("settings")
+        )
+        display_missing, _ = preferred_measurement(
+            missing, ingredient["unit"], data.get("settings")
+        )
         result.append({
+            "display_required": display_required,
+            "display_in_pantry": display_pantry,
+            "display_missing": display_missing,
+            "display_unit": display_unit,
             "index": index, "name": ingredient["name"],
             "unit": ingredient["unit"],
             "required": float(needed),
