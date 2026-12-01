@@ -266,3 +266,19 @@ def test_unchecked_then_rechecked_purchase_cannot_stock_the_same_item_twice():
     again=set_shopping_purchased(unchecked,item_id=item_id,stock_pantry=True)
     assert again["pantry"][0]["quantity"]==1
     assert again["shopping"][0]["pantry_stocked"] is True
+
+
+def test_edit_pantry_item_keeps_id_and_rejects_conflicting_identity():
+    from custom_components.family_hub.recipes import edit_pantry_item
+    data=set_pantry_item(empty_household(),name="Milk",quantity=1,unit="cup")
+    original_id=data["pantry"][0]["id"]
+    changed=edit_pantry_item(data,item_id=original_id,
+        name="Oat milk",quantity=2,unit="l")
+    assert len(changed["pantry"]) == 1
+    assert changed["pantry"][0]["id"] == original_id
+    assert changed["pantry"][0]["name"] == "Oat milk"
+    assert data["pantry"][0]["name"] == "Milk"
+    changed=set_pantry_item(changed,name="Almond milk",quantity=1,unit="l")
+    with pytest.raises(ValueError,match="already exists"):
+        edit_pantry_item(changed,item_id=original_id,
+            name="Almond milk",quantity=4,unit="l")
