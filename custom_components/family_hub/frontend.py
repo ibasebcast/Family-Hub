@@ -7,6 +7,7 @@ contents so updated JavaScript cannot be hidden by an old browser cache.
 """
 
 from hashlib import sha256
+import json
 import logging
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -20,7 +21,17 @@ _BASE_URL = "/family_hub_static"
 _WWW = Path(__file__).parent / "www"
 
 # Static tuple so the repository audit detects both omissions and extra files.
-FILES = ("family-hub.js", "family-hub-shopping.js", "family-hub-calendar.js", "family-hub-manage.js", "family-hub-organizer.js", "family-hub-backup.js", "family-hub-approvals.js", "family-hub-weather.js", "family-hub-rewards-queue.js", "family-hub-room.js", "family-hub-routines.js", "family-hub-reminders.js", "family-hub-recipes.js")
+FILES = ("family-hub.js", "family-hub-shopping.js", "family-hub-calendar.js", "family-hub-manage.js", "family-hub-organizer.js", "family-hub-backup.js", "family-hub-approvals.js", "family-hub-weather.js", "family-hub-rewards-queue.js", "family-hub-room.js", "family-hub-routines.js", "family-hub-reminders.js", "family-hub-recipes.js", "family-hub-refresh.js")
+
+
+def installed_frontend_version():
+    """Read the installed manifest off-thread to detect HACS file changes.
+
+    A frontend from the previous build can detect a newly installed package
+    without blocking Home Assistant's asyncio event loop.
+    """
+    manifest = Path(__file__).parent / "manifest.json"
+    return json.loads(manifest.read_text(encoding="utf-8"))["version"]
 
 
 def _module_url(filename):
