@@ -8,7 +8,7 @@ LIST_SECTIONS = (
     "members", "chores", "completions", "rewards", "transactions",
     "routines", "events", "meals", "shopping", "redemptions",
     "routine_completions", "announcements", "calendar_entities", "rotations",
-    "reminders",
+    "reminders", "pantry", "recipes",
 )
 MAP_SECTIONS = ("settings", "presence", "room_entities")
 
@@ -27,6 +27,8 @@ def validate_backup(payload):
         raise ValueError("Unsupported backup schema version")
     data.setdefault("rotations", [])
     data.setdefault("reminders", [])
+    data.setdefault("pantry", [])
+    data.setdefault("recipes", [])
     for key in LIST_SECTIONS:
         if not isinstance(data.get(key), list):
             raise ValueError(f"Backup section {key} must be a list")
@@ -72,4 +74,10 @@ def validate_backup(payload):
         raise ValueError("Backup has reminders for unknown members")
     if any(member not in members for member in data["presence"]):
         raise ValueError("Backup has presence records for unknown members")
+    recipe_ids = {recipe["id"] for recipe in data["recipes"]}
+    if any(
+        meal.get("recipe_id") and meal["recipe_id"] not in recipe_ids
+        for meal in data["meals"]
+    ):
+        raise ValueError("Backup has planned meals with unknown recipes")
     return deepcopy(data)

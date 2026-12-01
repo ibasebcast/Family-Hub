@@ -32,6 +32,7 @@ def family_dashboard():
                     {"type": "custom:family-hub-calendar-card"},
                     {"type": "custom:family-hub-meals-card"},
                     {"type": "custom:family-hub-shopping-card"},
+                    {"type": "custom:family-hub-recipes-card"},
                     {"type": "custom:family-hub-routines-card"},
                     {"type": "custom:family-hub-custody-card"},
                     {"type": "custom:family-hub-reminders-card"},

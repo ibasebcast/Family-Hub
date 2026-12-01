@@ -20,7 +20,7 @@ _BASE_URL = "/family_hub_static"
 _WWW = Path(__file__).parent / "www"
 
 # Static tuple so the repository audit detects both omissions and extra files.
-FILES = ("family-hub.js", "family-hub-shopping.js", "family-hub-calendar.js", "family-hub-manage.js", "family-hub-organizer.js", "family-hub-backup.js", "family-hub-approvals.js", "family-hub-weather.js", "family-hub-rewards-queue.js", "family-hub-room.js", "family-hub-routines.js", "family-hub-reminders.js")
+FILES = ("family-hub.js", "family-hub-shopping.js", "family-hub-calendar.js", "family-hub-manage.js", "family-hub-organizer.js", "family-hub-backup.js", "family-hub-approvals.js", "family-hub-weather.js", "family-hub-rewards-queue.js", "family-hub-room.js", "family-hub-routines.js", "family-hub-reminders.js", "family-hub-recipes.js")
 
 
 def _module_url(filename):

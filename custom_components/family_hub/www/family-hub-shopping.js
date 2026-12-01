@@ -71,7 +71,7 @@ class FamilyHubShoppingCard extends HTMLElement {
       .title strong{display:block}.title small{display:block;
         color:var(--secondary-text-color);font-size:.77rem;margin-top:3px}
       .done strong{text-decoration:line-through;opacity:.55}
-      .actions{display:flex;gap:5px}
+      .actions{display:flex;gap:5px;flex-wrap:wrap}
       button{font:inherit;border-radius:9px;cursor:pointer;min-height:36px;
         padding:7px 12px;border:1px solid transparent}
       .primary{background:var(--primary-color,#03a9f4);color:#fff}
@@ -106,6 +106,10 @@ class FamilyHubShoppingCard extends HTMLElement {
           <div class="title"><strong>${esc(item.title)}</strong>
             <small>${esc(item.quantity || "1")} · ${esc(item.category || "General")}</small></div>
           <div class="actions">
+            ${!item.checked && item.numeric_quantity != null ?
+              `<button class="primary" type="button" data-stock="${esc(item.id)}"
+                title="Mark purchased and add measured quantity to Pantry">
+                Bought + Pantry</button>` : ""}
             <button class="subtle" type="button" data-edit="${esc(item.id)}">Edit</button>
             <button class="subtle danger" type="button"
               data-remove="${esc(item.id)}">Remove</button>
@@ -140,6 +144,13 @@ class FamilyHubShoppingCard extends HTMLElement {
     root.querySelectorAll("[data-check]").forEach(input => {
       input.onchange=()=>this.send("set_shopping_checked",{
         item_id:input.dataset.check,checked:input.checked,
+      });
+    });
+    // Explicitly stock pantry only when chosen. Regular checkbox does not
+    // adjust inventory, and the backend guards against duplicate stocking.
+    root.querySelectorAll("[data-stock]").forEach(button => {
+      button.onclick=()=>this.send("set_shopping_purchased",{
+        item_id:button.dataset.stock,stock_pantry:true,
       });
     });
     root.querySelectorAll("[data-edit]").forEach(button => {

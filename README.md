@@ -67,6 +67,53 @@ is marked undone, never erased. The read-only wall display cannot undo
 chores; only the administrator or the member authorized for that claim
 can use the action.
 
+## Recipes, Pantry and shopping (development build)
+
+**Family Hub → Planning → Recipes & Pantry** combines a recipe library with
+a remembered pantry inventory and quick ingredient checkboxes:
+
+1. Search TheMealDB's development recipe catalog by name or create your own
+   family recipe with ingredients, quantities, units, servings and instructions.
+   Import a result to make it editable and available offline in Family Hub.
+2. Under **Pantry**, keep the amount you own for each ingredient. You can edit
+   quantities and remove items independently of shopping.
+3. Open a saved recipe and choose how many servings to cook. Family Hub scales
+   measured ingredients, compares them against pantry stock using compatible
+   volume/weight units, and shows which amounts are missing.
+4. Tick **Have it** beside any ingredient as a quick one-time correction. The
+   quick checkbox does not change remembered pantry quantities. Select
+   **Reset quick checks** to recalculate entirely from inventory.
+5. Select **Add missing to shopping** to put shortages on the existing shared
+   shopping list. Repeating the action cannot duplicate active recipe lines,
+   and compatible measurements for the same ingredient are combined.
+6. Add a recipe to the Family Hub meal calendar. **Shop the meal plan together**
+   calculates the next seven days of planned meals as one batch, using each
+   pantry quantity only once, then adds remaining requirements to Shopping.
+7. In **Shopping**, ordinary checkboxes mark items as purchased without
+   changing pantry inventory. For a measured recipe ingredient, select
+   **Bought + Pantry** to mark purchased *and* add that amount to inventory.
+   A previously stocked shopping item cannot be stocked twice by accident.
+
+Ingredient names are matched conservatively, without guessing that two
+different food names refer to the same thing. Units are converted only within
+the same dimension (for example cups/tablespoons or grams/ounces), never
+between mass and volume without ingredient density information. Unrecognized
+provider measurements such as "to taste" are flagged for manual review.
+
+**Recipe provider and licensing:** TheMealDB's documented key `1` is used
+only for this unreleased development build. TheMealDB states public production
+applications require a supporter/production key. This preview discovery
+provider must be replaced with a licensed production configuration before a
+stable public release. Attribution and original recipe links are retained.
+There is no Spoonacular API key storage, Mealie sync, or direct retailer cart
+checkout in this build yet. Local recipe, pantry, and shopping operations
+work without a network connection; provider search/import does not.
+
+Recipes and pantry are stored in Home Assistant's private Family Hub storage.
+The v3→v4 storage migration adds empty recipe/pantry sections without deleting
+existing household data, and backups include these records and planned-meal
+links. Existing manually customized dashboards are not overwritten.
+
 ## Setup and day-to-day use
 
 After installing the custom repository through HACS, add **Family Hub** under

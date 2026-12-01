@@ -24,6 +24,8 @@ def empty_household():
         "events": [],
         "meals": [],
         "shopping": [],
+        "pantry": [],
+        "recipes": [],
         "settings": {"currency_name": "Points", "display_user_ids": []},
         "redemptions": [],
         "routine_completions": [],
