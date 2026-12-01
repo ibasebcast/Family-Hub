@@ -282,3 +282,45 @@ def test_edit_pantry_item_keeps_id_and_rejects_conflicting_identity():
     with pytest.raises(ValueError,match="already exists"):
         edit_pantry_item(changed,item_id=original_id,
             name="Almond milk",quantity=4,unit="l")
+
+def test_made_meal_deducts_only_used_quantity_and_can_undo():
+    from custom_components.family_hub.recipes import mark_meal_made, add_planned_meals_to_shopping
+    data, recipe_id = recipe_data([
+        {"name": "Oregano", "amount": 1, "unit": "tsp"},
+        {"name": "Rice", "amount": 1, "unit": "cup"},
+        {"name": "Pepper", "amount": 1, "unit": "tsp"},
+    ])
+    data = set_pantry_item(data, name="Oregano", quantity=2, unit="tbsp")
+    data = set_pantry_item(data, name="Rice", quantity=1, unit="cup")
+    data = set_pantry_item(data, name="Pepper", quantity=1, unit="item")
+    data = plan_recipe_meal(data, recipe_id=recipe_id, day="2026-12-01",
+                            servings=4, course="side")
+    meal_id = data["meals"][0]["id"]
+    made = mark_meal_made(data, meal_id=meal_id)
+    pantry = {p["name"]: p["quantity"] for p in made["pantry"]}
+    assert pantry["Oregano"] == pytest.approx(5/3)
+    assert "Rice" not in pantry
+    assert pantry["Pepper"] == 1
+    assert made["meals"][0]["pantry_untracked"] == ["Pepper"]
+    assert made["meals"][0]["made_at"]
+    assert mark_meal_made(made, meal_id=meal_id) == made
+    assert add_planned_meals_to_shopping(made, start_date="2026-12-01")["shopping"] == []
+    restored = mark_meal_made(made, meal_id=meal_id, made=False)
+    assert {p["name"]: p["quantity"] for p in restored["pantry"]} == pytest.approx(
+        {"Oregano":2,"Rice":1,"Pepper":1})
+    assert not restored["meals"][0].get("made_at")
+    assert mark_meal_made(restored, meal_id=meal_id, made=False) == restored
+
+
+def test_course_menus_support_multiple_recipes_and_shared_pantry():
+    from custom_components.family_hub.recipes import mark_meal_made
+    data, rid = recipe_data([{"name":"Rice","amount":1,"unit":"cup"}])
+    data = set_pantry_item(data, name="Rice", quantity=3, unit="cup")
+    for course, servings in (("main",4), ("side",2), ("side",4)):
+        data = plan_recipe_meal(data, recipe_id=rid, day="2026-12-01",
+                                servings=servings, course=course)
+    assert [m["course"] for m in data["meals"]] == ["main","side","side"]
+    for meal in data["meals"]:
+        data = mark_meal_made(data, meal_id=meal["id"])
+    assert data["pantry"][0]["quantity"] == pytest.approx(0.5)
+

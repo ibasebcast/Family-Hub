@@ -119,6 +119,50 @@ The v3→v4 storage migration adds empty recipe/pantry sections without deleting
 existing household data, and backups include these records and planned-meal
 links. Existing manually customized dashboards are not overwritten.
 
+## Course-based meal planning and measurement preferences
+
+Choose a main protein and optionally select a pantry ingredient or type one.
+The development provider intersects its separate protein and ingredient result
+sets, so a match requires both filters. Provider ingredient names must match
+its catalog; broad names may not include every variety.
+
+Choose preferred weight and volume units in Manage → Settings. The recipe
+checklist and pantry display convert compatible measurements without changing
+saved quantities. Original units remain available in editors.
+
+Plan recipes by date, meal type and course (main, appetizer, side, dessert,
+beverage or other). The Meal planner groups dishes into menus. Each recipe has
+its own servings; the existing combined shopping calculation handles every
+course and reserves pantry stock only once. Older planned meals are treated as
+main courses. Remove linked meal entries before deleting a saved recipe.
+
+### Mark a dish made
+
+Tick **Made it** in the Meal planner after cooking. The planned serving
+quantity is used to deduct ingredients from compatible measured pantry
+stock. A teaspoon of oregano reduces the measured contents, not an entire
+bottle; incompatible container counts and unknown amounts are left alone
+and flagged for manual review. Fully depleted pantry entries are removed.
+Repeated completion requests do not deduct twice. Unchecking explicitly
+restores the recorded deductions. Completed dishes are excluded from
+future meal-plan grocery generation.
+
+### Automatic frontend refresh
+
+Once this build is loaded in a browser, the Family Hub frontend watches
+the active server revision (integration version and JavaScript hashes).
+An open Family Hub dashboard reloads after the updated integration has
+registered its resources. Other Home Assistant dashboards are not reloaded.
+The first upgrade from a version without the watcher may require one
+manual reload; the usual Home Assistant restart still applies to Python
+integration updates.
+
+### Integration icon
+
+Home Assistant 2026.3 and later use the bundled Family Hub brand icon in
+`custom_components/family_hub/brand/icon.png`. The design is original and
+does not use official Home Assistant branding.
+
 ## Setup and day-to-day use
 
 After installing the custom repository through HACS, add **Family Hub** under

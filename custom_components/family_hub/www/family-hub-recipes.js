@@ -21,7 +21,7 @@
       this._hass=null;this.data={recipes:[],pantry:[]};this.tab="recipes";
       this.selected=null;this.servings=4;this.checklist=[];this.overrides={};
       this.editor=null;this.pantryEdit=null;this.results=[];
-      this.query="";this.protein="chicken";this.resultMode="";
+      this.query="";this.protein="chicken";this.ingredient="";this.resultMode="";this.searchSeq=0;
       this.error="";this.notice="";this.busy=false;this.seq=0;
     }
     setConfig(config) { this.config=config||{};this.render(); }
@@ -29,6 +29,19 @@
       const first=!this._hass;this._hass=value;if(first)this.refresh();
     }
     getCardSize() {return 12;}
+    // Convert only for display, never between weight and volume or uncertain
+    // measurements. Recipe editor and stored quantities retain original units.
+    measure(amount, unit, uncertain=false) {
+      const weight={g:1,kg:1000,oz:28.349523125,lb:453.59237};
+      const volume={ml:1,l:1000,cup:236.5882365,tbsp:14.78676478125,tsp:4.92892159375,pint:473.176473,qt:946.352946};
+      const settings=this.data.settings||{};
+      const factors=Object.hasOwn(weight,unit)?weight:Object.hasOwn(volume,unit)?volume:null;
+      const target=factors===weight?settings.recipe_weight_unit:settings.recipe_volume_unit;
+      if(!uncertain&&factors&&Object.hasOwn(factors,target)) {
+        return num(Number(amount)*factors[unit]/factors[target])+" "+esc(target);
+      }
+      return num(amount)+" "+esc(unit);
+    }
     get recipe() {return (this.data.recipes||[]).find(r=>r.id===this.selected);}
     async refresh() {
       if(!this._hass)return;
@@ -97,29 +110,37 @@
     async search(query) {
       this.query=query.trim();if(!this.query)return;
       this.resultMode="name";
+      const current=++this.searchSeq;
       try{
-        this.results=await this._hass.callWS({type:"family_hub/recipe_search",
+        const results=await this._hass.callWS({type:"family_hub/recipe_search",
           query:this.query});
+        if(current!==this.searchSeq)return;
+        this.results=Array.isArray(results)?results:[];
         this.error="";this.notice=this.results.length+" recipes found";
-      }catch(e){this.results=[];this.error=String(e.message||e);}
+      }catch(e){if(current!==this.searchSeq)return;this.results=[];this.error=String(e.message||e);}
       this.render();
     }
-    async browseProtein(protein) {
+    async browseProtein(protein, ingredient="") {
       if (!PROTEINS.some(([id])=>id===protein)) {
         this.error="Choose a main protein";this.render();return;
       }
       this.protein=protein;
+      this.ingredient=ingredient.trim();
       this.resultMode="protein";
+      const current=++this.searchSeq;
       try {
-        this.results=await this._hass.callWS({
-          type:"family_hub/recipe_protein_search",protein
+        const results=await this._hass.callWS({
+          type:"family_hub/recipe_protein_search",protein,
+          ...(this.ingredient?{ingredient:this.ingredient}:{})
         });
+        if(current!==this.searchSeq)return;
+        this.results=Array.isArray(results)?results:[];
         const label=PROTEINS.find(([id])=>id===protein)[1];
         this.notice=this.results.length
           ? `${this.results.length} ${label.toLowerCase()} recipes found`
           : `No recipes found for ${label.toLowerCase()} in this provider`;
         this.error="";
-      }catch(e){this.results=[];this.error=String(e.message||e);}
+      }catch(e){if(current!==this.searchSeq)return;this.results=[];this.error=String(e.message||e);}
       this.render();
     }
     async importMeal(id) {
@@ -178,6 +199,11 @@
                 ${id===this.protein?"selected":""}>${esc(label)}</option>`).join("")}
             </select>
           </label>
+          <label class="protein-label">With ingredient (optional)
+            <input name="ingredient" list="pantry-ingredients" maxlength="100"
+              placeholder="e.g. rice" value="${esc(this.ingredient)}">
+            <datalist id="pantry-ingredients">${[...new Set((this.data.pantry||[]).map(x=>x.name))].map(name=>`<option value="${esc(name)}"></option>`).join("")}</datalist>
+          </label>
           <button class="primary" type="submit">Find recipes</button>
         </form>
         <div class="protein-chips" aria-label="Quick protein choices">
@@ -194,7 +220,7 @@
         </form>
         ${this.resultMode ? `<p class="muted" role="status">
           ${this.resultMode==="protein" ?
-            "Protein: "+esc(PROTEINS.find(([id])=>id===this.protein)?.[1]||this.protein)
+            "Protein: "+esc(PROTEINS.find(([id])=>id===this.protein)?.[1]||this.protein)+(this.ingredient?" + "+esc(this.ingredient):"")
             : "Name search: "+esc(this.query)} ·
           ${this.results.length} results</p>` : ""}
         ${results ? '<div class="items">'+results+"</div>" :
@@ -236,10 +262,10 @@
           <label class="line check">
             <input type="checkbox" data-have="${x.index}" ${x.have?"checked":""}>
             <span><strong>${esc(x.name)}</strong>
-              <small>${x.note?esc(x.note):num(x.required)+" "+esc(x.unit)}
-                ${x.in_pantry?" · Pantry: "+num(x.in_pantry)+" "+esc(x.unit):""}</small></span>
+              <small>${x.note?esc(x.note):this.measure(x.required,x.unit,x.uncertain)}
+                ${x.in_pantry?" · Pantry: "+this.measure(x.in_pantry,x.unit,x.uncertain):""}</small></span>
             <span class="status">${x.have?"Have it":x.uncertain?"Check measure":
-              "Buy "+num(x.missing)+" "+esc(x.unit)}</span>
+              "Buy "+this.measure(x.missing,x.unit,x.uncertain)}</span>
           </label>`).join("")||'<p class="muted">Checking pantry…</p>'}</div>
         <p class="muted">Quick checks affect this recipe only, not stored pantry stock.</p>
         <button id="add-missing" class="primary">Add missing to shopping</button>
@@ -248,6 +274,11 @@
           <label>Meal type<select name="meal_type">
             <option>dinner</option><option>breakfast</option>
             <option>lunch</option><option>snack</option></select></label>
+          <label>Course<select name="course">
+            <option value="main">Main course</option><option value="appetizer">Appetizer</option>
+            <option value="side">Side dish</option><option value="dessert">Dessert</option>
+            <option value="beverage">Beverage</option><option value="other">Other</option>
+          </select></label>
           <button class="secondary">Add to meal calendar</button>
         </form>
         ${selected.instructions?`<h4>Instructions</h4>
@@ -261,7 +292,7 @@
           correct individual recipes without changing inventory.</p>
         <div class="items">${items.map(x=>`<div class="line">
           <span><strong>${esc(x.name)}</strong><small>
-            ${num(x.quantity)} ${esc(x.unit)}</small></span>
+            ${this.measure(x.quantity,x.unit)}</small></span>
           <button class="secondary" data-edit-pantry="${esc(x.id)}">Edit</button>
           <button class="secondary danger" data-remove-pantry="${esc(x.id)}">Remove</button>
         </div>`).join("")||'<p class="muted">Nothing inventoried yet.</p>'}</div>
@@ -362,10 +393,12 @@
       const proteinSearch=root.querySelector("#protein-search");
       if(proteinSearch)proteinSearch.onsubmit=e=>{
         e.preventDefault();
-        this.browseProtein(proteinSearch.elements.namedItem("protein").value);
+        this.browseProtein(proteinSearch.elements.namedItem("protein").value,
+          proteinSearch.elements.namedItem("ingredient").value);
       };
       root.querySelectorAll("[data-main-protein]").forEach(button=>{
-        button.onclick=()=>this.browseProtein(button.dataset.mainProtein);
+        button.onclick=()=>this.browseProtein(button.dataset.mainProtein,
+          proteinSearch?.elements.namedItem("ingredient")?.value||this.ingredient);
       });
       const search=root.querySelector("#search");
       if(search)search.onsubmit=e=>{
@@ -437,7 +470,8 @@
           e.preventDefault();
           this.send("plan_recipe_meal",{recipe_id:this.recipe.id,
             servings:this.servings,day:plan.elements.namedItem("day").value,
-            meal_type:plan.elements.namedItem("meal_type").value},
+            meal_type:plan.elements.namedItem("meal_type").value,
+            course:plan.elements.namedItem("course").value},
             "Recipe added to the meal calendar");
         };
       }

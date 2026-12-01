@@ -159,3 +159,15 @@ async def test_invalid_protein_is_rejected_before_any_provider_request(monkeypat
 async def test_no_provider_matches_is_an_empty_list_not_an_error(monkeypatch):
     monkeypatch.setattr(recipe_sources, "_query", AsyncMock(return_value=[]))
     assert await recipe_sources.browse_recipes_by_protein(None, "tofu") == []
+
+@pytest.mark.asyncio
+async def test_protein_and_ingredient_search_intersects_ids(monkeypatch):
+    async def fetch(hass, endpoint, params):
+        if params == {"c": "Chicken"}:
+            return [{"idMeal": "10", "strMeal": "First"}, {"idMeal": "20", "strMeal": "Second"}]
+        assert params == {"i": "Rice"}
+        return [{"idMeal": "20", "strMeal": "Second"}, {"idMeal": "30", "strMeal": "Third"}]
+    monkeypatch.setattr(recipe_sources, "_query", fetch)
+    result = await recipe_sources.browse_recipes_by_protein(None, "chicken", "Rice")
+    assert [meal["id"] for meal in result] == ["20"]
+

@@ -60,6 +60,7 @@ function setup() {
         {index:1,name:"Flour",required:200,unit:"g",
           in_pantry:0,missing:200,have:false,note:"",uncertain:false},
       ];
+      if(message.type==="family_hub/recipe_protein_search")return [];
       if(message.type==="family_hub/recipe_search")return [{
         id:"12345",title:"Generic dish",category:"Pasta",
         area:"International",provider:"TheMealDB"
@@ -249,3 +250,20 @@ test("provider recipe result fields are escaped in protein browse results",async
   assert.doesNotMatch(html,/<script>x/);
   assert.doesNotMatch(html,/src="javascript:/);
 });
+
+test("optional pantry ingredient is sent alongside protein and displayed",async()=>{
+  const {card,requests}=setup();
+  await card.browseProtein("chicken","rice");
+  assert.ok(requests.some(x=>x.type==="family_hub/recipe_protein_search" && x.protein==="chicken" && x.ingredient==="rice"));
+  assert.match(card.shadowRoot.innerHTML,/Protein: Chicken \+ rice/);
+});
+
+test("preferred measurements convert only matching dimensions",()=>{
+  const {card}=setup();
+  card.data.settings={recipe_weight_unit:"lb",recipe_volume_unit:"ml"};
+  assert.equal(card.measure(16,"oz"),"1 lb");
+  assert.equal(card.measure(1,"cup"),"236.588 ml");
+  assert.equal(card.measure(2,"item"),"2 item");
+  assert.equal(card.measure(16,"oz",true),"16 oz");
+});
+

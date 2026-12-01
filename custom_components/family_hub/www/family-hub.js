@@ -10,6 +10,35 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => 
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[char]));
 
+// Reload an open Family Hub dashboard once the updated server registers
+// its resources. Do not reload unrelated Home Assistant dashboards.
+if (typeof document !== "undefined" && typeof window !== "undefined" &&
+    !window.__familyHubRevisionWatcher) {
+  window.__familyHubRevisionWatcher = true;
+  let activeRevision = null, checking = false, reloading = false;
+  const checkRevision = async () => {
+    if (checking || reloading) return;
+    const hass = document.querySelector("home-assistant")?.hass;
+    if (!hass?.callWS) return;
+    checking = true;
+    try {
+      const revision = await hass.callWS({type:"family_hub/frontend_version"});
+      if (typeof revision !== "string" || !revision) return;
+      if (activeRevision === null) activeRevision = revision;
+      else if (revision !== activeRevision &&
+               /^\/family-hub(?:\/|[-]|$)/.test(window.location.pathname)) {
+        reloading = true;
+        window.location.reload();
+      }
+    } catch (_) {
+      // The backend may be restarting. Try again on the next interval.
+    } finally { checking = false; }
+  };
+  window.setInterval(checkRevision, 15000);
+  document.addEventListener("visibilitychange", checkRevision);
+  checkRevision();
+}
+
 /** Shared styling for the two custom cards. */
 const style = `
   :host{display:block;color:var(--primary-text-color)}
@@ -576,7 +605,7 @@ class FamilyHubOverviewCard extends FamilyHubBase {
     </div>`).join("");
     const mealRows=(data.meals||[]).filter(item=>item.day===today)
       .map(item=>`<div class="fh-row"><span>${escapeHtml(item.title)}</span>
-        <small>${escapeHtml(item.meal_type)}</small></div>`).join("");
+        <small>${escapeHtml(item.meal_type)} · ${escapeHtml(item.course||"main")}${item.made_at?" · Made":""}</small></div>`).join("");
 
     const routines=(data.routines||[]).flatMap(routine=>
       (routine.member_ids||[]).flatMap(memberId=>{

@@ -18,7 +18,7 @@ FIELDS = {
     },
     "rewards": {"title", "description", "cost"},
     "shopping": {"title", "quantity", "category", "checked"},
-    "meals": {"title", "day", "meal_type", "notes"},
+    "meals": {"title", "day", "meal_type", "notes", "course"},
     "events": {"title", "starts_at", "ends_at", "member_ids", "notes"},
     "announcements": {"title", "message", "expires_at"},
     "reminders": {"title", "message", "due_at", "member_ids", "completed"},
@@ -118,6 +118,9 @@ def edit_record(data, *, collection, record_id, changes):
             raise ValueError("Meal date is invalid") from exc
         if candidate.get("meal_type") not in {"breakfast", "lunch", "dinner", "snack"}:
             raise ValueError("Invalid meal type")
+        from .organizer import MEAL_COURSES
+        if candidate.get("course", "main") not in MEAL_COURSES:
+            raise ValueError("Invalid meal course")
 
     elif collection == "events":
         start = _timestamp(candidate["starts_at"], name="Start")

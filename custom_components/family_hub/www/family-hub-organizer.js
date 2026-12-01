@@ -22,6 +22,8 @@
       background:var(--primary-color,#03a9f4);color:#fff;cursor:pointer;min-height:38px}
     button[data-delete],button[data-remove],#refresh{background:var(--secondary-background-color,#8882);
       color:var(--primary-text-color);border:1px solid var(--divider-color,#8884)}
+    .made-check{display:flex;gap:6px;align-items:center;flex-shrink:0;font-size:.85rem}
+    .made-check input{width:20px;height:20px;padding:0}
     .error{color:var(--error-color,#f55)}
     .footer{font-size:.8rem;color:var(--secondary-text-color);margin:16px 0 12px}
     .footer a{color:var(--primary-color,#03a9f4)}
@@ -52,21 +54,45 @@
   class FamilyHubMealsCard extends OrganizerCard {
     render(){
       if(!this.shadowRoot)return;
-      const meals=(this.data.meals||[]).slice().sort((a,b)=>a.day.localeCompare(b.day));
+      const order=["appetizer","main","side","dessert","beverage","other"];
+      const labels={appetizer:"Appetizer",main:"Main course",side:"Side dish",dessert:"Dessert",beverage:"Beverage",other:"Other"};
+      const meals=(this.data.meals||[]).slice().sort((a,b)=>a.day.localeCompare(b.day)||
+        ["breakfast","lunch","dinner","snack"].indexOf(a.meal_type)-["breakfast","lunch","dinner","snack"].indexOf(b.meal_type)||
+        order.indexOf(a.course||"main")-order.indexOf(b.course||"main"));
+      // Group by day and meal type; multiple dishes in each course are valid.
+      const menus=new Map();
+      for(const meal of meals){
+        const key=meal.day+" · "+meal.meal_type;
+        if(!menus.has(key))menus.set(key,[]);
+        menus.get(key).push(meal);
+      }
       this.show("Meal planner",`<form id="new-meal">
         <input name="day" type="date" aria-label="Date" required>
         <input name="title" placeholder="Meal" aria-label="Meal" required>
         <select name="meal_type" aria-label="Meal type"><option>dinner</option>
           <option>breakfast</option><option>lunch</option><option>snack</option></select>
+        <select name="course" aria-label="Course">${["main",...order.filter(c=>c!=="main")].map(c=>`<option value="${c}">${labels[c]}</option>`).join("")}</select>
         <button>Add</button></form>
-        ${meals.map(meal=>`<div class="item"><span><strong>${esc(meal.title)}</strong>
-          <small>${esc(meal.day)} · ${esc(meal.meal_type)}</small></span>
-          <button data-delete="${esc(meal.id)}">Remove</button></div>`).join("")}
+        ${[...menus].map(([key,dishes])=>`<h3>${esc(key)}</h3>${dishes.map(meal=>`<div class="item"><span><strong>${esc(meal.title)}</strong>
+          <small>${esc(labels[meal.course]||"Main course")}${meal.servings?" · "+esc(meal.servings)+" servings":""}</small></span>
+          ${meal.pantry_untracked?.length? `<small>Review pantry: ${esc(meal.pantry_untracked.join(", "))}</small>`:""}
+          <label class="made-check"><input type="checkbox" data-made="${esc(meal.id)}" ${meal.made_at?"checked":""}> Made it</label>
+          <button data-delete="${esc(meal.id)}">Remove</button></div>`).join("")}`).join("")}
         ${meals.length?"":"<p>No meals planned</p>"}`);
       this.shadowRoot.querySelector("#new-meal").onsubmit=event=>{
         event.preventDefault();const f=event.target.elements;
-        this.send("add_meal",{day:f.day.value,title:f.title.value,meal_type:f.meal_type.value});
+        this.send("add_meal",{day:f.day.value,title:f.title.value,meal_type:f.meal_type.value,course:f.course.value});
       };
+      this.shadowRoot.querySelectorAll("[data-made]").forEach(input=>{
+        input.onchange=async()=>{
+          const made=input.checked;
+          if(!window.confirm(made?"Mark this dish made and deduct its measured ingredients from pantry?":"Undo completion and restore the recorded pantry amounts?")){
+            input.checked=!made;return;
+          }
+          input.disabled=true;
+          await this.send("mark_meal_made",{meal_id:input.dataset.made,made});
+        };
+      });
       this.shadowRoot.querySelectorAll("[data-delete]").forEach(button=>{
         button.onclick=()=>this.send("delete_record",{collection:"meals",record_id:button.dataset.delete});
       });
