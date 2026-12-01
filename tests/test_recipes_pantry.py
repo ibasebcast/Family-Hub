@@ -156,8 +156,12 @@ def test_planned_recipe_meal_preserves_original_recipe_and_servings():
     assert planned["meals"][0]["servings"] == 6
     assert planned["meals"][0]["day"] == "2026-12-06"
     assert data["meals"] == []
-    with pytest.raises(ValueError, match="planned"):
-        remove_recipe(planned, recipe_id=recipe_id)
+    deleted = remove_recipe(planned, recipe_id=recipe_id)
+    assert deleted["recipes"] == []
+    assert deleted["meals"][0]["title"] == "Generic dinner"
+    assert deleted["meals"][0]["day"] == "2026-12-06"
+    assert "recipe_id" not in deleted["meals"][0]
+    assert planned["meals"][0]["recipe_id"] == recipe_id
 
 
 def test_edit_recipe_keeps_identifier_and_validates_ingredient_amounts():
@@ -282,3 +286,54 @@ def test_edit_pantry_item_keeps_id_and_rejects_conflicting_identity():
     with pytest.raises(ValueError,match="already exists"):
         edit_pantry_item(changed,item_id=original_id,
             name="Almond milk",quantity=4,unit="l")
+
+
+def test_measurement_preference_converts_display_without_rewriting_recipe():
+    from custom_components.family_hub.settings import update_settings
+    from custom_components.family_hub.recipes import preferred_measurement
+    data, recipe_id = recipe_data([
+        {"name":"Flour","amount":453.59237,"unit":"g"},
+        {"name":"Milk","amount":2,"unit":"cup"},
+    ])
+    before = deepcopy(data)
+    data = update_settings(data, mass_unit="lb", volume_unit="ml")
+    rows=recipe_checklist(data,recipe_id=recipe_id,servings=4)
+    assert rows[0]["display_required"] == pytest.approx(1)
+    assert rows[0]["display_unit"] == "lb"
+    assert rows[1]["display_required"] == pytest.approx(473.176473)
+    assert rows[1]["display_unit"] == "ml"
+    assert rows[0]["required"] == 453.59237
+    assert data["recipes"] == before["recipes"]
+    assert preferred_measurement(1,"cup",{"mass_unit":"g","volume_unit":"tbsp"})[0] == pytest.approx(16)
+    assert preferred_measurement(200,"g",{"mass_unit":"oz"})[0] == pytest.approx(7.05479239)
+    assert preferred_measurement(2,"item",{"mass_unit":"oz"}) == (2, "item")
+
+
+def test_measurement_preferences_are_validated_and_preserve_existing_data():
+    from custom_components.family_hub.settings import update_settings
+    data,recipe_id=recipe_data()
+    updated=update_settings(data,mass_unit="g",volume_unit="cup")
+    assert updated["settings"]["mass_unit"] == "g"
+    assert updated["settings"]["volume_unit"] == "cup"
+    assert data["settings"]["mass_unit"] == "oz"
+    assert updated["recipes"][0]["id"] == recipe_id
+    with pytest.raises(ValueError,match="mass_unit"):
+        update_settings(data,mass_unit="stone")
+    with pytest.raises(ValueError,match="volume_unit"):
+        update_settings(data,volume_unit="lb")
+
+
+def test_delete_saved_recipe_does_not_delete_existing_meal_or_shopping():
+    data, recipe_id = recipe_data([
+        {"name":"Milk","amount":1,"unit":"cup"},
+    ])
+    data=plan_recipe_meal(data,recipe_id=recipe_id,day="2026-12-04",servings=4)
+    data=add_recipe_missing_to_shopping(data,recipe_id=recipe_id,servings=4)
+    old_meal=deepcopy(data["meals"][0])
+    old_shopping=deepcopy(data["shopping"])
+    result=remove_recipe(data,recipe_id=recipe_id)
+    assert result["meals"][0]["id"] == old_meal["id"]
+    assert result["meals"][0]["title"] == old_meal["title"]
+    assert result["shopping"] == old_shopping
+    assert "recipe_id" not in result["meals"][0]
+    assert data["recipes"][0]["id"] == recipe_id
