@@ -142,6 +142,9 @@ test("external recipe titles and ingredients are safely escaped",async()=>{
 
 test("shopping card surfaces optional Bought + Pantry only for measured items",()=>{
   const card=loadCard("family-hub-shopping.js","family-hub-shopping-card");
+  // Shopping's normal render binds the Add form. Provide that DOM stub.
+  card.shadowRoot.querySelector = selector =>
+    selector === "#add" ? {onsubmit:null} : null;
   card.items=[
     {id:"recipe-item",title:"Milk",quantity:"2 cup",
       checked:false,numeric_quantity:2,unit:"cup"},
