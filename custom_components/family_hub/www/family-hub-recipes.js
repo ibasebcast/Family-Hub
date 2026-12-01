@@ -13,6 +13,25 @@
   const units = ["item","cup","tbsp","tsp","ml","l","g","kg","oz","lb"];
   const unitsHTML = active => units.map(u=>`<option ${u===active?"selected":""}>${u}</option>`).join("");
   const num = n => Number(n).toLocaleString(undefined,{maximumFractionDigits:3});
+  // Convert only for display, never rewrite stored measured quantities.
+  const measures={
+    item:["count",1],g:["mass",1],kg:["mass",1000],
+    oz:["mass",28.349523125],lb:["mass",453.59237],
+    ml:["volume",1],l:["volume",1000],tsp:["volume",4.92892159375],
+    tbsp:["volume",14.78676478125],cup:["volume",236.5882365],
+    pint:["volume",473.176473],qt:["volume",946.352946],
+  };
+  const showMeasure=(amount,unit,settings={})=>{
+    const source=measures[unit];
+    if (!source) return num(amount)+" "+unit;
+    const desired=source[0]==="mass" ? settings.mass_unit||"oz"
+      : source[0]==="volume" ? settings.volume_unit||"cup" : "item";
+    const target=measures[desired];
+    return target&&source[0]===target[0]
+      ? num(Number(amount)*source[1]/target[1])+" "+desired
+      : num(amount)+" "+unit;
+  };
+
 
   class FamilyHubRecipesCard extends HTMLElement {
     constructor() {
@@ -21,7 +40,7 @@
       this._hass=null;this.data={recipes:[],pantry:[]};this.tab="recipes";
       this.selected=null;this.servings=4;this.checklist=[];this.overrides={};
       this.editor=null;this.pantryEdit=null;this.results=[];
-      this.query="";this.protein="chicken";this.resultMode="";
+      this.query="";this.protein="chicken";this.alsoInclude="";this.resultMode="";
       this.error="";this.notice="";this.busy=false;this.seq=0;
     }
     setConfig(config) { this.config=config||{};this.render(); }
@@ -104,23 +123,38 @@
       }catch(e){this.results=[];this.error=String(e.message||e);}
       this.render();
     }
-    async browseProtein(protein) {
+    async browseProtein(protein, ingredient=this.alsoInclude) {
       if (!PROTEINS.some(([id])=>id===protein)) {
         this.error="Choose a main protein";this.render();return;
       }
       this.protein=protein;
+      this.alsoInclude=String(ingredient||"").trim();
       this.resultMode="protein";
       try {
         this.results=await this._hass.callWS({
-          type:"family_hub/recipe_protein_search",protein
+          type:"family_hub/recipe_protein_search",
+          protein,also_include:this.alsoInclude
         });
         const label=PROTEINS.find(([id])=>id===protein)[1];
+        const query=this.alsoInclude ? label+" + "+this.alsoInclude : label;
         this.notice=this.results.length
-          ? `${this.results.length} ${label.toLowerCase()} recipes found`
-          : `No recipes found for ${label.toLowerCase()} in this provider`;
+          ? `${this.results.length} recipes found for ${query}`
+          : `No recipes found for ${query} in this provider`;
         this.error="";
       }catch(e){this.results=[];this.error=String(e.message||e);}
       this.render();
+    }
+    async deleteSavedRecipe(id) {
+      const recipe=(this.data.recipes||[]).find(item=>item.id===id);
+      if (!recipe) return;
+      if (!window.confirm(`Delete saved recipe "${recipe.title}"? Planned meals
+keep their dates and titles, but will no longer link to this recipe.`)) return;
+      if (await this.send("remove_recipe",{recipe_id:id},"Recipe deleted")) {
+        if (this.selected===id) {
+          this.selected=null;this.checklist=[];this.editor=null;
+        }
+        this.render();
+      }
     }
     async importMeal(id) {
       if(await this.send("recipe_import",{provider_id:id},"Recipe saved to your book")){
@@ -178,6 +212,17 @@
                 ${id===this.protein?"selected":""}>${esc(label)}</option>`).join("")}
             </select>
           </label>
+          <label class="protein-label">Also include (optional)
+            <input name="also_include" list="family-hub-pantry-options"
+              placeholder="Rice, garlic, tomatoes…"
+              value="${esc(this.alsoInclude)}" maxlength="70"
+              aria-label="Also include ingredient">
+            <datalist id="family-hub-pantry-options">
+              ${[...new Set((this.data.pantry||[]).map(x=>x.name))]
+                .sort((a,b)=>a.localeCompare(b))
+                .map(name=>`<option value="${esc(name)}"></option>`).join("")}
+            </datalist>
+          </label>
           <button class="primary" type="submit">Find recipes</button>
         </form>
         <div class="protein-chips" aria-label="Quick protein choices">
@@ -195,6 +240,7 @@
         ${this.resultMode ? `<p class="muted" role="status">
           ${this.resultMode==="protein" ?
             "Protein: "+esc(PROTEINS.find(([id])=>id===this.protein)?.[1]||this.protein)
+              +(this.alsoInclude?" + "+esc(this.alsoInclude):"")
             : "Name search: "+esc(this.query)} ·
           ${this.results.length} results</p>` : ""}
         ${results ? '<div class="items">'+results+"</div>" :
@@ -205,11 +251,16 @@
       </section>
       <section class="panel"><div class="heading"><h3>Family recipes</h3>
         <button id="new-recipe" class="primary">New recipe</button></div>
-        <div class="tiles">${recipes.map(r=>`<button class="tile" data-select="${esc(r.id)}"
-          aria-pressed="${this.selected===r.id}">
-          <strong>${esc(r.title)}</strong>
-          <small>${r.ingredients.length} ingredients · ${r.servings} servings</small>
-        </button>`).join("")||'<p class="muted">Find a recipe or add a family favorite.</p>'}
+        <div class="tiles">${recipes.map(r=>`<div class="recipe-saved">
+          <button class="tile" data-select="${esc(r.id)}"
+            aria-pressed="${this.selected===r.id}">
+            <strong>${esc(r.title)}</strong>
+            <small>${r.ingredients.length} ingredients · ${r.servings} servings</small>
+          </button>
+          <button type="button" class="secondary danger delete-recipe"
+            data-delete-recipe="${esc(r.id)}"
+            aria-label="Delete saved recipe ${esc(r.title)}">Delete</button>
+        </div>`).join("")||'<p class="muted">Find a recipe or add a family favorite.</p>'}
         </div></section>
       <section class="panel"><h3>Shop the meal plan together</h3>
         <p class="muted">Combine recipes across the next 7 days, subtract each
@@ -302,6 +353,11 @@
         .tiles{display:grid;grid-template-columns:repeat(auto-fit,
           minmax(min(100%,180px),1fr));gap:8px}
         .tile{text-align:left}
+        .recipe-saved{display:flex;flex-direction:column;gap:6px;min-width:0}
+        .recipe-saved .tile{flex:1}
+        .delete-recipe{align-self:flex-start;min-height:32px;font-size:.8rem}
+        .protein-search{align-items:end;flex-wrap:wrap}
+        .protein-search .protein-label{flex:1 1 190px}
         .tile strong,.tile small{display:block}
         .items{border:1px solid var(--divider-color,#8884);border-radius:12px;
           overflow:hidden;margin:12px 0}
@@ -362,10 +418,16 @@
       const proteinSearch=root.querySelector("#protein-search");
       if(proteinSearch)proteinSearch.onsubmit=e=>{
         e.preventDefault();
-        this.browseProtein(proteinSearch.elements.namedItem("protein").value);
+        this.browseProtein(
+          proteinSearch.elements.namedItem("protein").value,
+          proteinSearch.elements.namedItem("also_include").value
+        );
       };
       root.querySelectorAll("[data-main-protein]").forEach(button=>{
-        button.onclick=()=>this.browseProtein(button.dataset.mainProtein);
+        button.onclick=()=>this.browseProtein(
+          button.dataset.mainProtein,
+          proteinSearch?.elements.namedItem("also_include")?.value||this.alsoInclude
+        );
       });
       const search=root.querySelector("#search");
       if(search)search.onsubmit=e=>{
@@ -373,6 +435,9 @@
       };
       root.querySelectorAll("[data-import]").forEach(b=>b.onclick=()=>this.importMeal(b.dataset.import));
       root.querySelectorAll("[data-select]").forEach(b=>b.onclick=()=>this.choose(b.dataset.select));
+      root.querySelectorAll("[data-delete-recipe]").forEach(button=>{
+        button.onclick=()=>this.deleteSavedRecipe(button.dataset.deleteRecipe);
+      });
       const newButton=root.querySelector("#new-recipe");
       if(newButton)newButton.onclick=()=>this.startEdit();
       const editor=root.querySelector("#recipe-form");
@@ -409,14 +474,7 @@
       const edit=root.querySelector("#edit-selected");
       if(edit)edit.onclick=()=>this.startEdit(this.recipe);
       const remove=root.querySelector("#delete-selected");
-      if(remove)remove.onclick=async()=>{
-        const recipe=this.recipe;
-        if(recipe&&window.confirm(`Delete "${recipe.title}"?`)){
-          if(await this.send("remove_recipe",{recipe_id:recipe.id},"Recipe removed")){
-            this.selected=null;this.checklist=[];this.render();
-          }
-        }
-      };
+      if(remove)remove.onclick=()=>this.deleteSavedRecipe(this.selected);
       const week=root.querySelector("#shop-week");
       if(week){
         const d=new Date(),two=n=>String(n).padStart(2,"0");
