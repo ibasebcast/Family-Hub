@@ -149,6 +149,14 @@
           <small>${r.ingredients.length} ingredients · ${r.servings} servings</small>
         </button>`).join("")||'<p class="muted">Find a recipe or add a family favorite.</p>'}
         </div></section>
+      <section class="panel"><h3>Shop the meal plan together</h3>
+        <p class="muted">Combine recipes across the next 7 days, subtract each
+          pantry quantity once, and add just the shortages to Shopping.</p>
+        <form id="shop-week" class="search">
+          <label>Starting date<input type="date" name="start_date" required></label>
+          <button class="secondary" type="submit">Add week's missing ingredients</button>
+        </form>
+      </section>
       ${this.editorHTML()}
       ${selected&&!this.editor?`<section class="panel">
         <div class="heading"><h3>${esc(selected.title)}</h3>
@@ -328,6 +336,18 @@
           }
         }
       };
+      const week=root.querySelector("#shop-week");
+      if(week){
+        const d=new Date(),two=n=>String(n).padStart(2,"0");
+        week.elements.namedItem("start_date").value=
+          `${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}`;
+        week.onsubmit=e=>{
+          e.preventDefault();
+          this.send("add_planned_meals_to_shopping",{
+            start_date:week.elements.namedItem("start_date").value, days:7
+          },"Missing ingredients for planned meals added to Shopping");
+        };
+      }
       const plan=root.querySelector("#plan");
       if(plan){
         const d=new Date(),two=n=>String(n).padStart(2,"0");
