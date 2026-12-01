@@ -79,7 +79,8 @@ def claim_chore(data, *, chore_id, member_id, day: date):
         raise ValueError("This rotating chore is assigned to another member today")
     period = period_key(chore["recurrence"], day)
     if any(c["chore_id"] == chore_id and c["member_id"] == member_id
-           and c["period"] == period and c["status"] != "rejected"
+           and c["period"] == period
+           and c["status"] not in ("rejected", "undone")
            for c in data["completions"]):
         raise ValueError("This chore has already been claimed for the period")
     result = deepcopy(data)
@@ -95,6 +96,43 @@ def claim_chore(data, *, chore_id, member_id, day: date):
             result["transactions"], member_id, chore["points"],
             "chore_completed", completion["id"]
         )
+    return result
+
+
+def unclaim_chore(data, *, completion_id, member_id):
+    """Undo an accidental claim without losing completion or point history.
+
+    Mark the completion undone instead of deleting it. A compensating ledger
+    entry reverses the original amount awarded, not the current chore points.
+    This makes the same occurrence eligible to be claimed again.
+    """
+    original = next(
+        (item for item in data["completions"] if item["id"] == completion_id),
+        None,
+    )
+    if original is None or original["member_id"] != member_id:
+        raise ValueError("Chore completion was not found for this member")
+    if original["status"] not in ("pending", "approved"):
+        raise ValueError("This chore completion cannot be undone")
+
+    result = deepcopy(data)
+    completion = next(
+        item for item in result["completions"] if item["id"] == completion_id
+    )
+    if completion["status"] == "approved":
+        credit = sum(
+            entry["amount"] for entry in result["transactions"]
+            if entry.get("reference_id") == completion_id
+            and entry.get("member_id") == member_id
+            and entry.get("reason") in ("chore_completed", "chore_approved")
+        )
+        if credit:
+            result["transactions"] = record_transaction(
+                result["transactions"], member_id, -credit,
+                "chore_undone", completion_id,
+            )
+    completion["status"] = "undone"
+    completion["undone_at"] = timestamp()
     return result
 
 
