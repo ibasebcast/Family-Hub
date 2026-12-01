@@ -150,6 +150,32 @@ def set_pantry_item(data, *, name, quantity, unit="item"):
     return result
 
 
+def edit_pantry_item(data, *, item_id, name, quantity, unit="item"):
+    """Edit a pantry record by stable ID, including changes to name or unit.
+
+    Editing must never accidentally create a second pantry item. Rejecting a
+    collision makes a manual merge decision explicit rather than losing stock.
+    """
+    title, measure, amount = _name(name), _unit(unit), _number(quantity, zero=True)
+    result = deepcopy(data)
+    target = next(
+        (item for item in result["pantry"] if item["id"] == item_id), None
+    )
+    if target is None:
+        raise ValueError("Pantry item does not exist")
+    if any(
+        item["id"] != item_id and item["name"].casefold() == title.casefold()
+        and item["unit"] == measure
+        for item in result["pantry"]
+    ):
+        raise ValueError("A pantry entry already exists with this name and unit")
+    target.update({
+        "name": title, "unit": measure, "quantity": float(amount),
+        "updated_at": timestamp(),
+    })
+    return result
+
+
 def remove_pantry_item(data, *, item_id):
     result = deepcopy(data)
     if not any(item["id"] == item_id for item in result["pantry"]):
