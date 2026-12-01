@@ -472,6 +472,7 @@ async def websocket_recipe_search(hass, connection, msg):
 @websocket_api.websocket_command({
     vol.Required("type"): "family_hub/recipe_protein_search",
     vol.Required("protein"): str,
+    vol.Optional("also_include", default=""): str,
 })
 @websocket_api.async_response
 async def websocket_recipe_protein_search(hass, connection, msg):
@@ -480,7 +481,9 @@ async def websocket_recipe_protein_search(hass, connection, msg):
         connection.send_error(msg["id"], "unauthorized", "Administrator required")
         return
     try:
-        results = await browse_recipes_by_protein(hass, msg["protein"])
+        results = await browse_recipes_by_protein(
+            hass, msg["protein"], msg["also_include"]
+        )
         connection.send_result(msg["id"], results)
     except ValueError as exc:
         connection.send_error(msg["id"], "provider_error", str(exc))
