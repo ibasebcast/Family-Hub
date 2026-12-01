@@ -52,6 +52,21 @@ storage are left unchanged. For a new installation the unified view is the
 default from the start. Other Family Hub views remain available for detailed
 editing, planning and approvals.
 
+## Undo an accidental chore completion
+
+On **Family Hub → Home**, find the completed chore under **Today's chores**
+and select **Undo**. The individual member's **My Day** card also shows
+**Undo** next to claimed chores. This works for chores awaiting approval
+and chores that have already been awarded points.
+
+The undone chore becomes claimable again during the same day/week/once
+period. If points were awarded, Family Hub creates a balancing negative
+transaction using the original awarded amount, keeping the ledger audit
+intact even if the chore was edited in the meantime. The previous claim
+is marked undone, never erased. The read-only wall display cannot undo
+chores; only the administrator or the member authorized for that claim
+can use the action.
+
 ## Setup and day-to-day use
 
 After installing the custom repository through HACS, add **Family Hub** under
