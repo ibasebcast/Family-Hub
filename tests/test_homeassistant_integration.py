@@ -413,3 +413,58 @@ async def test_frontend_registration_keeps_existing_resources():
     await frontend.register_frontend(hass)
     assert len(created) == len(frontend.FILES) - 1
     assert not any(item["url"].endswith(frontend.FILES[0]) for item in created)
+
+
+@pytest.mark.asyncio
+async def test_authenticated_chore_undo_restores_a_claim_and_reverses_points(monkeypatch):
+    """Integration undo is scoped to the linked household member."""
+    from datetime import date
+    from custom_components.family_hub.household import add_chore, add_member, claim_chore
+    from custom_components.family_hub.ledger import balance
+
+    data = empty_household()
+    data = add_member(data, name="Generic One", ha_user_id="linked-one")
+    data = add_member(data, name="Generic Two", ha_user_id="linked-two")
+    first = data["members"][0]["id"]
+    data = add_chore(data, title="Generic chore", assignee_ids=[first], points=9)
+    data = claim_chore(
+        data, chore_id=data["chores"][0]["id"],
+        member_id=first, day=date(2026, 11, 30),
+    )
+    completion_id = data["completions"][0]["id"]
+    hass = fake_hass(data)
+    registered = []
+    monkeypatch.setattr(api, "_store", lambda h: h.data[DOMAIN]["entry"])
+    monkeypatch.setattr(api.websocket_api, "async_register_command",
+                        lambda h, handler: registered.append(handler))
+    api.register_api(hass)
+    handler = next(
+        command for command in registered
+        if getattr(command, "_ws_command", None) == "family_hub/unclaim_chore"
+    )
+    other = FakeConnection(user("linked-two"))
+    await handler.__wrapped__(hass, other, {
+        "id": 1, "type": "family_hub/unclaim_chore",
+        "completion_id": completion_id, "member_id": first,
+    })
+    assert other.error[1] == "invalid_request"
+    assert hass.data[DOMAIN]["entry"].save_count == 0
+
+    member = FakeConnection(user("linked-one"))
+    await handler.__wrapped__(hass, member, {
+        "id": 2, "type": "family_hub/unclaim_chore",
+        "completion_id": completion_id, "member_id": first,
+    })
+    assert member.error is None
+    assert member.result[1] == {"success": True}
+    assert hass.data[DOMAIN]["entry"].data["completions"][0]["status"] == "undone"
+    assert balance(hass.data[DOMAIN]["entry"].data["transactions"], first) == 0
+
+    # Duplicated browser requests must not reverse the original credit twice.
+    repeated = FakeConnection(user("linked-one"))
+    await handler.__wrapped__(hass, repeated, {
+        "id": 3, "type": "family_hub/unclaim_chore",
+        "completion_id": completion_id, "member_id": first,
+    })
+    assert repeated.error[1] == "invalid_request"
+    assert hass.data[DOMAIN]["entry"].save_count == 1
