@@ -3,9 +3,21 @@
 from copy import deepcopy
 
 
-def update_settings(data, *, currency_name=None, calendar_entities=None, display_user_ids=None):
+MEASUREMENT_CHOICES = {
+    "mass_unit": ("g", "kg", "oz", "lb"),
+    "volume_unit": ("ml", "l", "tsp", "tbsp", "cup", "pint", "qt"),
+}
+
+
+def update_settings(data, *, currency_name=None, calendar_entities=None,
+                    display_user_ids=None, mass_unit=None, volume_unit=None):
     """Update only supplied settings; preserve all unrelated preferences."""
     result = deepcopy(data)
+    for key, value in (("mass_unit", mass_unit), ("volume_unit", volume_unit)):
+        if value is not None:
+            if value not in MEASUREMENT_CHOICES[key]:
+                raise ValueError(f"Unsupported default {key}")
+            result.setdefault("settings", {})[key] = value
     if currency_name is not None:
         if not isinstance(currency_name, str) or not currency_name.strip():
             raise ValueError("Currency name is required")
