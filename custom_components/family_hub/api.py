@@ -29,7 +29,7 @@ from .reminders import add_reminder, complete_reminder
 from .recipes import (
     add_recipe, edit_recipe, remove_recipe, set_pantry_item,
     remove_pantry_item, recipe_checklist, add_recipe_missing_to_shopping,
-    plan_recipe_meal, set_shopping_purchased,
+    plan_recipe_meal, set_shopping_purchased, add_planned_meals_to_shopping,
 )
 from .recipe_sources import search_recipes, lookup_recipe
 
@@ -65,6 +65,10 @@ COMMANDS = {
         vol.Required("recipe_id"): str,
         vol.Required("servings"): vol.All(int, vol.Range(min=1, max=100)),
         vol.Optional("overrides", default={}): dict,
+    }),
+    "add_planned_meals_to_shopping": (add_planned_meals_to_shopping, {
+        vol.Required("start_date"): str,
+        vol.Optional("days", default=7): vol.All(int, vol.Range(min=1, max=31)),
     }),
     "plan_recipe_meal": (plan_recipe_meal, {
         vol.Required("recipe_id"): str,
