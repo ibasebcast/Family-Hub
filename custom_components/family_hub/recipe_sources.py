@@ -15,7 +15,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 _BASE = "https://www.themealdb.com/api/json/v1/1"
 _MEASURE = re.compile(
-    r"^\s*(?P<number>\d+(?:\.\d+)?(?:\s+\d+/\d+)?|\d+/\d+|[½¼¾])\s*"
+    r"^\s*(?P<number>\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?|[½¼¾])\s*"
     r"(?P<unit>.*)\s*$",
     re.IGNORECASE,
 )
