@@ -136,6 +136,33 @@ its own servings; the existing combined shopping calculation handles every
 course and reserves pantry stock only once. Older planned meals are treated as
 main courses. Remove linked meal entries before deleting a saved recipe.
 
+### Mark a dish made
+
+Tick **Made it** in the Meal planner after cooking. The planned serving
+quantity is used to deduct ingredients from compatible measured pantry
+stock. A teaspoon of oregano reduces the measured contents, not an entire
+bottle; incompatible container counts and unknown amounts are left alone
+and flagged for manual review. Fully depleted pantry entries are removed.
+Repeated completion requests do not deduct twice. Unchecking explicitly
+restores the recorded deductions. Completed dishes are excluded from
+future meal-plan grocery generation.
+
+### Automatic frontend refresh
+
+Once this build is loaded in a browser, the Family Hub frontend watches
+the active server revision (integration version and JavaScript hashes).
+An open Family Hub dashboard reloads after the updated integration has
+registered its resources. Other Home Assistant dashboards are not reloaded.
+The first upgrade from a version without the watcher may require one
+manual reload; the usual Home Assistant restart still applies to Python
+integration updates.
+
+### Integration icon
+
+Home Assistant 2026.3 and later use the bundled Family Hub brand icon in
+`custom_components/family_hub/brand/icon.png`. The design is original and
+does not use official Home Assistant branding.
+
 ## Setup and day-to-day use
 
 After installing the custom repository through HACS, add **Family Hub** under

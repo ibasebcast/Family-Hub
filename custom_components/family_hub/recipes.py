@@ -416,7 +416,7 @@ def add_planned_meals_to_shopping(data, *, start_date, days=7):
     planned = sorted(
         (
             meal for meal in result.get("meals", [])
-            if meal.get("recipe_id")
+            if meal.get("recipe_id") and not meal.get("made_at")
             and start <= date.fromisoformat(meal["day"]) < end
         ),
         key=lambda meal: (meal["day"], meal["id"]),
@@ -485,3 +485,76 @@ def set_shopping_purchased(data, *, item_id, stock_pantry=False):
             "pantry_stocked"
         ] = True
     return result
+
+def mark_meal_made(data, *, meal_id, made=True):
+    """Consume measured pantry stock once, or undo the recorded deductions.
+
+    Unknown measures and incompatible units require manual inventory review.
+    Exhausted entries are removed; partial containers retain their remainder.
+    """
+    if type(made) is not bool:
+        raise ValueError("Made status must be true or false")
+    result = deepcopy(data)
+    meal = next((m for m in result["meals"] if m["id"] == meal_id), None)
+    if meal is None:
+        raise ValueError("Meal does not exist")
+    if bool(meal.get("made_at")) == made:
+        return result
+
+    if not made:
+        for used in meal.get("pantry_consumed", []):
+            item = next((p for p in result["pantry"]
+                         if p["name"].casefold() == used["name"].casefold()
+                         and p["unit"] == used["unit"]), None)
+            amount = Decimal(str(used["quantity"]))
+            if item:
+                item["quantity"] = float(Decimal(str(item["quantity"])) + amount)
+                item["updated_at"] = timestamp()
+            else:
+                result["pantry"].append({
+                    "id": new_id(), "name": used["name"], "unit": used["unit"],
+                    "quantity": float(amount), "updated_at": timestamp(),
+                })
+        for key in ("made_at", "pantry_consumed", "pantry_untracked"):
+            meal.pop(key, None)
+        return result
+
+    consumed = []
+    untracked = []
+    recipe = _recipe(result, meal["recipe_id"]) if meal.get("recipe_id") else None
+    if recipe:
+        ratio = Decimal(meal.get("servings", recipe["servings"])) / Decimal(recipe["servings"])
+        for ingredient in recipe["ingredients"]:
+            name = ingredient["name"]
+            if ingredient.get("uncertain"):
+                untracked.append(name)
+                continue
+            dimension, factor = _factor(ingredient["unit"])
+            remaining = _number(ingredient["amount"]) * ratio * factor
+            # Never convert a bottle count to teaspoons or mass to volume.
+            for item in list(result["pantry"]):
+                item_dimension, item_factor = _factor(item["unit"])
+                if (item["name"].casefold() != name.casefold()
+                        or item_dimension != dimension or remaining <= 0):
+                    continue
+                available = _number(item["quantity"], zero=True) * item_factor
+                used = min(remaining, available)
+                if not used:
+                    continue
+                amount = used / item_factor
+                balance = available - used
+                consumed.append({"name": item["name"], "unit": item["unit"],
+                                 "quantity": float(amount)})
+                if balance <= Decimal("0.000000001"):
+                    result["pantry"].remove(item)
+                else:
+                    item["quantity"] = float(balance / item_factor)
+                    item["updated_at"] = timestamp()
+                remaining -= used
+            if remaining > Decimal("0.000000001"):
+                untracked.append(name)
+    meal["made_at"] = timestamp()
+    meal["pantry_consumed"] = consumed
+    meal["pantry_untracked"] = list(dict.fromkeys(untracked))
+    return result
+

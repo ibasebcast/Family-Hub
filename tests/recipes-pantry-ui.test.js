@@ -60,6 +60,7 @@ function setup() {
         {index:1,name:"Flour",required:200,unit:"g",
           in_pantry:0,missing:200,have:false,note:"",uncertain:false},
       ];
+      if(message.type==="family_hub/recipe_protein_search")return [];
       if(message.type==="family_hub/recipe_search")return [{
         id:"12345",title:"Generic dish",category:"Pasta",
         area:"International",provider:"TheMealDB"

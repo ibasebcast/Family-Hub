@@ -8,6 +8,7 @@ contents so updated JavaScript cannot be hidden by an old browser cache.
 
 from hashlib import sha256
 import logging
+import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -37,6 +38,12 @@ def _module_urls():
     hass.async_add_executor_job and never called directly by async setup.
     """
     return {filename: _module_url(filename) for filename in FILES}
+
+
+def _frontend_revision(module_urls):
+    """Combine the installed integration version and source-content hashes."""
+    manifest = json.loads((_WWW.parent / "manifest.json").read_text(encoding="utf-8"))
+    return sha256((manifest["version"] + "|" + "|".join(module_urls.values())).encode()).hexdigest()
 
 
 async def register_frontend(hass):
@@ -82,6 +89,7 @@ async def async_ensure_lovelace_resources(hass):
         # Path.read_bytes() triggers Home Assistant's blocking-I/O detector
         # if called on the event loop. Hash files in HA's executor instead.
         module_urls = await hass.async_add_executor_job(_module_urls)
+        revision = await hass.async_add_executor_job(_frontend_revision, module_urls)
         # The frontend manager is the official loading path for integration
         # modules. Storage resources may be written successfully even when
         # a browser never imports them. Publish modules through both paths.
@@ -110,6 +118,7 @@ async def async_ensure_lovelace_resources(hass):
                     "the frontend module manager are unavailable"
                 )
                 return False
+            hass.data["family_hub_frontend_version"] = revision
             return True
 
         # In HA 2026.x the storage collection can exist before being loaded.
@@ -154,6 +163,7 @@ async def async_ensure_lovelace_resources(hass):
             "Family Hub Lovelace resources ready: %d total, %d created, %d updated",
             len(FILES), created, updated,
         )
+        hass.data["family_hub_frontend_version"] = revision
         return True
     except Exception:
         _LOGGER.exception(

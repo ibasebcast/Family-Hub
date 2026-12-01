@@ -115,7 +115,7 @@
         const results=await this._hass.callWS({type:"family_hub/recipe_search",
           query:this.query});
         if(current!==this.searchSeq)return;
-        this.results=results;
+        this.results=Array.isArray(results)?results:[];
         this.error="";this.notice=this.results.length+" recipes found";
       }catch(e){if(current!==this.searchSeq)return;this.results=[];this.error=String(e.message||e);}
       this.render();
@@ -134,7 +134,7 @@
           ...(this.ingredient?{ingredient:this.ingredient}:{})
         });
         if(current!==this.searchSeq)return;
-        this.results=results;
+        this.results=Array.isArray(results)?results:[];
         const label=PROTEINS.find(([id])=>id===protein)[1];
         this.notice=this.results.length
           ? `${this.results.length} ${label.toLowerCase()} recipes found`

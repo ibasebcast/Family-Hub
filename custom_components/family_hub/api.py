@@ -30,6 +30,7 @@ from .recipes import (
     add_recipe, edit_recipe, remove_recipe, set_pantry_item, edit_pantry_item,
     remove_pantry_item, recipe_checklist, add_recipe_missing_to_shopping,
     plan_recipe_meal, set_shopping_purchased, add_planned_meals_to_shopping,
+    mark_meal_made,
 )
 from .recipe_sources import search_recipes, lookup_recipe, browse_recipes_by_protein
 
@@ -84,6 +85,10 @@ COMMANDS = {
         ),
         vol.Required("servings"): vol.All(int, vol.Range(min=1, max=100)),
         vol.Optional("course", default="main"): vol.In(["main", "appetizer", "side", "dessert", "beverage", "other"]),
+    }),
+    "mark_meal_made": (mark_meal_made, {
+        vol.Required("meal_id"): str,
+        vol.Optional("made", default=True): bool,
     }),
     "set_shopping_purchased": (set_shopping_purchased, {
         vol.Required("item_id"): str,
@@ -267,7 +272,7 @@ def _display_state(data):
     ]
     state["meals"] = [
         {"title": item["title"], "day": item["day"],
-         "meal_type": item["meal_type"], "course": item.get("course", "main")}
+         "meal_type": item["meal_type"], "course": item.get("course", "main"), "made_at": item.get("made_at")}
         for item in data["meals"]
     ]
     state["announcements"] = [
@@ -514,6 +519,15 @@ async def websocket_recipe_import(hass, connection, msg):
         connection.send_error(msg["id"], "provider_error", str(exc))
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): "family_hub/frontend_version",
+})
+@websocket_api.async_response
+async def websocket_frontend_version(hass, connection, msg):
+    """Expose only the active frontend revision to authenticated clients."""
+    connection.send_result(msg["id"], hass.data.get("family_hub_frontend_version"))
+
+
 def register_api(hass):
     """Register commands once during integration setup."""
     websocket_api.async_register_command(hass, websocket_state)
@@ -524,6 +538,7 @@ def register_api(hass):
     websocket_api.async_register_command(hass, websocket_dashboard_templates)
     websocket_api.async_register_command(hass, websocket_recipe_checklist)
     websocket_api.async_register_command(hass, websocket_recipe_search)
+    websocket_api.async_register_command(hass, websocket_frontend_version)
     websocket_api.async_register_command(hass, websocket_recipe_protein_search)
     websocket_api.async_register_command(hass, websocket_recipe_import)
     for action, (operation, fields) in COMMANDS.items():
