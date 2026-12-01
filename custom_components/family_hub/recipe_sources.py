@@ -8,6 +8,7 @@ the host and endpoint are hard-coded, preventing SSRF via recipe searches.
 
 import asyncio
 from fractions import Fraction
+from aiohttp import ClientError
 import re
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -42,7 +43,7 @@ async def _query(hass, endpoint, params):
             ) as response:
                 response.raise_for_status()
                 result = await response.json(content_type=None)
-    except (OSError, asyncio.TimeoutError, ValueError) as exc:
+    except (OSError, ClientError, asyncio.TimeoutError, ValueError) as exc:
         raise ValueError("Recipe service is currently unavailable") from exc
     if not isinstance(result, dict):
         raise ValueError("Recipe provider returned invalid data")
