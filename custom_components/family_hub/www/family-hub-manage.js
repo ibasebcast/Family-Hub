@@ -533,6 +533,29 @@
           <form id="settings-form" class="fields">
             <label>Points currency<input name="currency_name" required
               value="${esc(data.settings?.currency_name || "Points")}"></label>
+            <div class="wide"><h3>Recipe and pantry measurements</h3>
+              <p class="hint">Select default units for ingredient entry and
+                display. Previously saved amounts are converted for display,
+                not rewritten or rounded in storage.</p></div>
+            <label>Weight / mass
+              <select name="mass_unit">
+                ${[["g","Grams (g)"],["kg","Kilograms (kg)"],
+                  ["oz","Ounces (oz)"],["lb","Pounds (lb)"]].map(([key,label])=>
+                  `<option value="${key}"
+                    ${(data.settings?.mass_unit||"oz")===key?"selected":""}>${label}</option>`
+                ).join("")}
+              </select>
+            </label>
+            <label>Liquid / volume
+              <select name="volume_unit">
+                ${[["ml","Milliliters (ml)"],["l","Liters (L)"],
+                  ["tsp","Teaspoons (tsp)"],["tbsp","Tablespoons (tbsp)"],
+                  ["cup","Cups"],["pint","Pints"],["qt","Quarts"]].map(([key,label])=>
+                  `<option value="${key}"
+                    ${(data.settings?.volume_unit||"cup")===key?"selected":""}>${label}</option>`
+                ).join("")}
+              </select>
+            </label>
             ${this.calendarPicker()}
             <label class="wide">Authorized display account IDs
               <input name="display_user_ids"
@@ -720,6 +743,8 @@
           .map(item => item.trim()).filter(Boolean);
         this.command("update_settings", {
           currency_name:fields.namedItem("currency_name").value.trim(),
+          mass_unit:fields.namedItem("mass_unit").value,
+          volume_unit:fields.namedItem("volume_unit").value,
           calendar_entities:[...settings.querySelectorAll("[data-calendar-id]:checked")]
             .map(input => input.dataset.calendarId),
           display_user_ids:list("display_user_ids"),
