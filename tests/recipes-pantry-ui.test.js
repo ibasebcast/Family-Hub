@@ -159,3 +159,93 @@ test("shopping card surfaces optional Bought + Pantry only for measured items",(
   assert.doesNotMatch(html,/data-stock="bought"/);
   assert.match(html,/Bought \+ Pantry/);
 });
+
+
+test("main protein is the primary recipe discovery control",()=>{
+  const {card}=setup();
+  card.render();
+  const html=card.shadowRoot.innerHTML;
+  assert.match(html,/What's the main protein\?/);
+  assert.match(html,/id="protein-search"/);
+  assert.match(html,/name="protein"/);
+  for (const protein of ["chicken","beef","pork","turkey","fish",
+      "shrimp","salmon","lamb","tofu","eggs","beans"]) {
+    assert.match(html,new RegExp('value="'+protein+'"'));
+  }
+  assert.match(html,/data-main-protein="chicken"/);
+  assert.match(html,/data-main-protein="fish"/);
+  assert.match(html,/id="search"/); // Existing name search still works.
+});
+
+
+test("selecting main protein sends the expected authenticated API command",async()=>{
+  const {card,requests}=setup();
+  card._hass.callWS=async message=>{
+    requests.push(message);
+    if(message.type==="family_hub/recipe_protein_search") return [
+      {id:"900",title:"Generic turkey dish",category:"Turkey",
+        area:"",provider:"TheMealDB"},
+    ];
+    if(message.type==="family_hub/state") return card.data;
+    return {success:true};
+  };
+  await card.browseProtein("turkey");
+  const sent=requests.find(x=>x.type==="family_hub/recipe_protein_search");
+  assert.ok(sent);
+  assert.equal(sent.protein,"turkey");
+  assert.equal(card.protein,"turkey");
+  assert.equal(card.resultMode,"protein");
+  assert.equal(card.results[0].id,"900");
+  assert.match(card.shadowRoot.innerHTML,/Generic turkey dish/);
+  assert.match(card.shadowRoot.innerHTML,/Protein: Turkey/);
+  assert.match(card.shadowRoot.innerHTML,/Save recipe/);
+});
+
+
+test("a protein browse and ordinary recipe-name search remain independent",async()=>{
+  const {card,requests}=setup();
+  card._hass.callWS=async message=>{
+    requests.push(message);
+    if(message.type==="family_hub/recipe_protein_search") return [];
+    if(message.type==="family_hub/recipe_search") return [
+      {id:"12345",title:"Named recipe",category:"Pasta",
+        area:"",provider:"TheMealDB"},
+    ];
+    if(message.type==="family_hub/state") return card.data;
+    return {};
+  };
+  await card.browseProtein("tofu");
+  assert.match(card.shadowRoot.innerHTML,/No recipes found/);
+  await card.search("pasta");
+  assert.equal(card.resultMode,"name");
+  assert.match(card.shadowRoot.innerHTML,/Named recipe/);
+  assert.ok(requests.some(x=>x.type==="family_hub/recipe_search" && x.query==="pasta"));
+  assert.ok(requests.some(x=>x.type==="family_hub/recipe_protein_search" && x.protein==="tofu"));
+});
+
+
+test("browser rejects unknown protein identifiers before contacting provider",async()=>{
+  const {card,requests}=setup();
+  await card.browseProtein("javascript:alert(1)");
+  assert.match(card.shadowRoot.innerHTML,/Choose a main protein/);
+  assert.doesNotMatch(requests.map(x=>x.type).join(","),/recipe_protein_search/);
+});
+
+
+test("provider recipe result fields are escaped in protein browse results",async()=>{
+  const {card}=setup();
+  card._hass.callWS=async message=>{
+    if(message.type==="family_hub/recipe_protein_search") return [
+      {id:"900",title:'<svg onload="alert(1)">',category:"Chicken",
+        area:'<script>x</script>',provider:"TheMealDB",
+        image:"javascript:alert(1)"},
+    ];
+    return card.data;
+  };
+  await card.browseProtein("chicken");
+  const html=card.shadowRoot.innerHTML;
+  assert.match(html,/&lt;svg/);
+  assert.doesNotMatch(html,/<svg onload/);
+  assert.doesNotMatch(html,/<script>x/);
+  assert.doesNotMatch(html,/src="javascript:/);
+});
