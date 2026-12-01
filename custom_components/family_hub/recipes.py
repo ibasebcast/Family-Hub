@@ -279,12 +279,15 @@ def recipe_checklist(data, *, recipe_id, servings, overrides=None):
         required = needed * factor
         # Unparsed external measurements such as "a handful" are never
         # treated as equivalent to a measured item in the pantry.
-        available = Decimal("0") if ingredient.get("uncertain") else min(
+        override = overrides.get(str(index))
+        # A manual "have" or "buy" decision belongs only to this shopping
+        # trip. Neither state should reserve measured pantry supplies that
+        # might be needed for another line of the recipe.
+        available = Decimal("0") if ingredient.get("uncertain") or override is not None else min(
             required, stock.get(key, Decimal("0"))
         )
         stock[key] = max(Decimal("0"), stock.get(key, Decimal("0")) - available)
         auto_missing = (required - available) / factor
-        override = overrides.get(str(index))
         missing = (Decimal("0") if override else needed) if override is not None else auto_missing
         result.append({
             "index": index, "name": ingredient["name"],
