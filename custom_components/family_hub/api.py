@@ -31,7 +31,7 @@ from .recipes import (
     remove_pantry_item, recipe_checklist, add_recipe_missing_to_shopping,
     plan_recipe_meal, set_shopping_purchased, add_planned_meals_to_shopping,
 )
-from .recipe_sources import search_recipes, lookup_recipe
+from .recipe_sources import search_recipes, lookup_recipe, browse_recipes_by_protein
 
 COMMANDS = {
     # Inventory and recipes are administrator-managed. Linked members cannot
@@ -470,6 +470,23 @@ async def websocket_recipe_search(hass, connection, msg):
 
 
 @websocket_api.websocket_command({
+    vol.Required("type"): "family_hub/recipe_protein_search",
+    vol.Required("protein"): str,
+})
+@websocket_api.async_response
+async def websocket_recipe_protein_search(hass, connection, msg):
+    """Browse recipes for a curated main protein using TheMealDB filters."""
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator required")
+        return
+    try:
+        results = await browse_recipes_by_protein(hass, msg["protein"])
+        connection.send_result(msg["id"], results)
+    except ValueError as exc:
+        connection.send_error(msg["id"], "provider_error", str(exc))
+
+
+@websocket_api.websocket_command({
     vol.Required("type"): "family_hub/recipe_import",
     vol.Required("provider_id"): str,
 })
@@ -502,6 +519,7 @@ def register_api(hass):
     websocket_api.async_register_command(hass, websocket_dashboard_templates)
     websocket_api.async_register_command(hass, websocket_recipe_checklist)
     websocket_api.async_register_command(hass, websocket_recipe_search)
+    websocket_api.async_register_command(hass, websocket_recipe_protein_search)
     websocket_api.async_register_command(hass, websocket_recipe_import)
     for action, (operation, fields) in COMMANDS.items():
         # Freeze loop variables in this factory to avoid late binding bugs.

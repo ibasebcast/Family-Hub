@@ -72,8 +72,13 @@ can use the action.
 **Family Hub → Planning → Recipes & Pantry** combines a recipe library with
 a remembered pantry inventory and quick ingredient checkboxes:
 
-1. Search TheMealDB's development recipe catalog by name or create your own
+1. Choose a **Main Protein** (chicken, beef, pork, turkey, fish and seafood,
+   shrimp, salmon, lamb, tofu, eggs, or beans) and select **Find recipes**.
+   Fast-select buttons are available for common proteins. The provider's
+   category/ingredient filters find dishes without relying on matching words
+   in their titles. You can still search by recipe name, or create your own
    family recipe with ingredients, quantities, units, servings and instructions.
+   Some ingredient filters may produce limited or no matches in TheMealDB.
    Import a result to make it editable and available offline in Family Hub.
 2. Under **Pantry**, keep the amount you own for each ingredient. You can edit
    quantities and remove items independently of shopping.

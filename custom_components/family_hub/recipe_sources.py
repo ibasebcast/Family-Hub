@@ -121,6 +121,62 @@ async def search_recipes(hass, query):
     ]
 
 
+# Curated protein choices use provider-supported categories and single-
+# ingredient filters. Category options keep broad staples useful, whereas
+# shrimp, tofu, eggs etc. are searched by ingredient. Multiple ingredient
+# aliases are deduplicated by the provider's stable meal ID.
+PROTEIN_OPTIONS = {
+    "chicken": {"label": "Chicken", "filters": [("c", "Chicken")]},
+    "beef": {"label": "Beef", "filters": [("c", "Beef")]},
+    "pork": {"label": "Pork", "filters": [("c", "Pork")]},
+    "turkey": {"label": "Turkey", "filters": [("i", "Turkey")]},
+    "fish": {"label": "Fish & seafood", "filters": [("c", "Seafood")]},
+    "shrimp": {"label": "Shrimp / prawns", "filters": [
+        ("i", "Shrimp"), ("i", "Prawns"),
+    ]},
+    "salmon": {"label": "Salmon", "filters": [("i", "Salmon")]},
+    "lamb": {"label": "Lamb", "filters": [("c", "Lamb")]},
+    "tofu": {"label": "Tofu", "filters": [("i", "Tofu")]},
+    "eggs": {"label": "Eggs", "filters": [("i", "Eggs"), ("i", "Egg")]},
+    "beans": {"label": "Beans & chickpeas", "filters": [
+        ("i", "Black Beans"), ("i", "Kidney Beans"), ("i", "Chickpeas"),
+    ]},
+}
+
+
+async def browse_recipes_by_protein(hass, protein):
+    """Return recipes for a main protein without guessing from meal titles.
+
+    TheMealDB's category and main-ingredient endpoints return concise meal
+    summaries, rather than the richer search.php response. Search terms and
+    remote endpoints are server-controlled so user input cannot trigger
+    arbitrary requests. No result implies no provider matches, not a broken
+    recipe book.
+    """
+    if not isinstance(protein, str) or protein not in PROTEIN_OPTIONS:
+        raise ValueError("Choose a supported main protein")
+    selection = PROTEIN_OPTIONS[protein]
+    responses = await asyncio.gather(*(
+        _query(hass, "filter.php", {field: value})
+        for field, value in selection["filters"]
+    ))
+    unique = {}
+    for meals in responses:
+        for meal in meals:
+            meal_id = str(meal.get("idMeal", ""))
+            if not meal_id.isdigit() or meal_id in unique:
+                continue
+            unique[meal_id] = {
+                "id": meal_id,
+                "title": str(meal.get("strMeal") or ""),
+                "category": selection["label"],
+                "area": "",
+                "image": str(meal.get("strMealThumb") or ""),
+                "provider": "TheMealDB",
+            }
+    return sorted(unique.values(), key=lambda meal: meal["title"].casefold())[:60]
+
+
 async def lookup_recipe(hass, provider_id):
     if not isinstance(provider_id, str) or not provider_id.isdigit():
         raise ValueError("Invalid recipe ID")
