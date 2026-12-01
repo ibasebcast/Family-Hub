@@ -26,8 +26,58 @@ from .dashboard_templates import templates_for_members
 from .dashboard_manager import async_ensure_dashboards_safely
 from .storage import empty_household
 from .reminders import add_reminder, complete_reminder
+from .recipes import (
+    add_recipe, edit_recipe, remove_recipe, set_pantry_item,
+    remove_pantry_item, recipe_checklist, add_recipe_missing_to_shopping,
+    plan_recipe_meal, set_shopping_purchased,
+)
+from .recipe_sources import search_recipes, lookup_recipe
 
 COMMANDS = {
+    # Inventory and recipes are administrator-managed. Linked members cannot
+    # enumerate pantry contents or modify a shared grocery budget.
+    "set_pantry_item": (set_pantry_item, {
+        vol.Required("name"): str,
+        vol.Required("quantity"): vol.Coerce(float),
+        vol.Optional("unit", default="item"): str,
+    }),
+    "remove_pantry_item": (remove_pantry_item, {
+        vol.Required("item_id"): str,
+    }),
+    "add_recipe": (add_recipe, {
+        vol.Required("title"): str,
+        vol.Required("servings"): vol.All(int, vol.Range(min=1, max=100)),
+        vol.Required("ingredients"): [dict],
+        vol.Optional("instructions", default=""): str,
+        vol.Optional("source_url", default=""): str,
+    }),
+    "edit_recipe": (edit_recipe, {
+        vol.Required("recipe_id"): str,
+        vol.Required("title"): str,
+        vol.Required("servings"): vol.All(int, vol.Range(min=1, max=100)),
+        vol.Required("ingredients"): [dict],
+        vol.Optional("instructions", default=""): str,
+    }),
+    "remove_recipe": (remove_recipe, {
+        vol.Required("recipe_id"): str,
+    }),
+    "add_recipe_missing_to_shopping": (add_recipe_missing_to_shopping, {
+        vol.Required("recipe_id"): str,
+        vol.Required("servings"): vol.All(int, vol.Range(min=1, max=100)),
+        vol.Optional("overrides", default={}): dict,
+    }),
+    "plan_recipe_meal": (plan_recipe_meal, {
+        vol.Required("recipe_id"): str,
+        vol.Required("day"): str,
+        vol.Optional("meal_type", default="dinner"): vol.In(
+            ["breakfast", "lunch", "dinner", "snack"]
+        ),
+        vol.Required("servings"): vol.All(int, vol.Range(min=1, max=100)),
+    }),
+    "set_shopping_purchased": (set_shopping_purchased, {
+        vol.Required("item_id"): str,
+        vol.Optional("stock_pantry", default=False): bool,
+    }),
     "add_rotation": (add_rotation, {vol.Required("member_ids"): [str], vol.Required("starts_on"): str, vol.Required("households"): [str], vol.Optional("days_per_block", default=7): vol.All(int, vol.Range(min=1, max=365))}),
     "add_reminder": (add_reminder, {
         vol.Required("title"): str,
@@ -264,7 +314,8 @@ async def websocket_state(hass, connection, msg):
         data["routines"] = [r for r in data["routines"] if allowed in r["member_ids"]]
         data["routine_completions"] = [c for c in data["routine_completions"] if c["member_id"] == allowed]
         # Shared organizer data remains administrator-only until visibility controls exist.
-        for section in ("events", "meals", "shopping", "announcements"):
+        for section in ("events", "meals", "shopping", "announcements",
+                        "pantry", "recipes"):
             data[section] = []
         connection.send_result(msg["id"], data)
     except ValueError as exc:
@@ -368,6 +419,69 @@ async def websocket_dashboard_templates(hass, connection, msg):
         connection.send_error(msg["id"], "invalid_state", str(exc))
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): "family_hub/recipe_checklist",
+    vol.Required("recipe_id"): str,
+    vol.Required("servings"): vol.All(int, vol.Range(min=1, max=100)),
+    vol.Optional("overrides", default={}): dict,
+})
+@websocket_api.async_response
+async def websocket_recipe_checklist(hass, connection, msg):
+    """Evaluate one recipe against the saved pantry without changing it."""
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator required")
+        return
+    try:
+        data = await _store(hass).snapshot()
+        items = recipe_checklist(
+            data, recipe_id=msg["recipe_id"], servings=msg["servings"],
+            overrides=msg["overrides"],
+        )
+        connection.send_result(msg["id"], items)
+    except (ValueError, KeyError) as exc:
+        connection.send_error(msg["id"], "invalid_request", str(exc))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "family_hub/recipe_search",
+    vol.Required("query"): str,
+})
+@websocket_api.async_response
+async def websocket_recipe_search(hass, connection, msg):
+    """Search TheMealDB through HA's async session, never from the browser."""
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator required")
+        return
+    try:
+        results = await search_recipes(hass, msg["query"])
+        connection.send_result(msg["id"], results)
+    except ValueError as exc:
+        connection.send_error(msg["id"], "provider_error", str(exc))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "family_hub/recipe_import",
+    vol.Required("provider_id"): str,
+})
+@websocket_api.async_response
+async def websocket_recipe_import(hass, connection, msg):
+    """Import a selected remote recipe into the family's editable recipe book."""
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator required")
+        return
+    try:
+        # Remote I/O must not hold the household mutation lock.
+        recipe = await lookup_recipe(hass, msg["provider_id"])
+        async with hass.data[DOMAIN + "_mutation_lock"]:
+            store = _store(hass)
+            snapshot = await store.snapshot()
+            updated = add_recipe(snapshot, **recipe)
+            await store.save(updated)
+        connection.send_result(msg["id"], {"success": True})
+    except (ValueError, TypeError) as exc:
+        connection.send_error(msg["id"], "provider_error", str(exc))
+
+
 def register_api(hass):
     """Register commands once during integration setup."""
     websocket_api.async_register_command(hass, websocket_state)
@@ -376,6 +490,9 @@ def register_api(hass):
     websocket_api.async_register_command(hass, websocket_import)
     websocket_api.async_register_command(hass, websocket_rotation_schedule)
     websocket_api.async_register_command(hass, websocket_dashboard_templates)
+    websocket_api.async_register_command(hass, websocket_recipe_checklist)
+    websocket_api.async_register_command(hass, websocket_recipe_search)
+    websocket_api.async_register_command(hass, websocket_recipe_import)
     for action, (operation, fields) in COMMANDS.items():
         # Freeze loop variables in this factory to avoid late binding bugs.
         def make_handler(name, function, schema_fields):
