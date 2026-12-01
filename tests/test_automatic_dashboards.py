@@ -241,3 +241,45 @@ async def test_customized_home_and_wall_views_are_not_overwritten():
         assert wall.saved == before_wall
         assert home.save_count == 1
         assert wall.save_count == 1
+
+
+@pytest.mark.asyncio
+async def test_add_recipes_to_stock_planning_only_and_never_override_custom_cards():
+    """Install card into older dev Planning layout without changing household edits."""
+    hass, collection, _ = fake_hass()
+    with (
+        patch.object(dashboard_manager, "_live_dashboard_collection", return_value=collection),
+        patch.object(dashboard_manager.frontend, "async_panel_exists", return_value=False),
+    ):
+        await dashboard_manager.async_ensure_dashboards(hass, [])
+        dashboard = hass.data[LOVELACE_DATA].dashboards["family-hub"]
+        planning = next(v for v in dashboard.saved["views"]
+                        if v["path"] == "planning")
+        planning["cards"] = [
+            card for card in planning["cards"]
+            if card["type"] != "custom:family-hub-recipes-card"
+        ]
+        assert await dashboard_manager.async_ensure_dashboards(hass, []) == 0
+        assert sum(
+            card["type"] == "custom:family-hub-recipes-card"
+            for card in planning["cards"]
+        ) == 0  # Old in-memory dict was replaced, not mutated.
+        new_planning = next(v for v in dashboard.saved["views"]
+                            if v["path"] == "planning")
+        assert sum(c["type"] == "custom:family-hub-recipes-card"
+                   for c in new_planning["cards"]) == 1
+        saved_count = dashboard.save_count
+        await dashboard_manager.async_ensure_dashboards(hass, [])
+        assert dashboard.save_count == saved_count
+
+        # A custom card or a user-defined order prevents stock migration.
+        new_planning["cards"] = [
+            card for card in new_planning["cards"]
+            if card["type"] != "custom:family-hub-recipes-card"
+        ]
+        new_planning["cards"].append({
+            "type": "markdown", "content": "User customized"
+        })
+        await dashboard_manager.async_ensure_dashboards(hass, [])
+        assert new_planning["cards"][-1]["type"] == "markdown"
+        assert dashboard.save_count == saved_count
