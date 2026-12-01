@@ -279,7 +279,8 @@ def _merge_shopping(result, *, recipe_id, line_index, name, amount, unit, note="
     token = f"{recipe_id}:{line_index}"
     existing = next(
         (item for item in result["shopping"]
-         if token in item.get("recipe_lines", [])),
+         if not item.get("checked")
+         and token in item.get("recipe_lines", [])),
         None
     )
     if existing is not None:
@@ -289,7 +290,8 @@ def _merge_shopping(result, *, recipe_id, line_index, name, amount, unit, note="
          if not item.get("checked")
          and item.get("recipe_lines")
          and item["title"].casefold() == name.casefold()
-         and item.get("unit") == unit
+         and item.get("unit") in _UNIT
+         and _factor(item["unit"])[0] == _factor(unit)[0]
          and not note and not item.get("measure_note")
          and "numeric_quantity" in item),
         None,
@@ -314,7 +316,14 @@ def _merge_shopping(result, *, recipe_id, line_index, name, amount, unit, note="
             "checked": False, "created_at": timestamp(),
         })
     else:
-        updated = _number(target["numeric_quantity"], zero=True) + amount
+        # Convert a compatible new ingredient to the shopping item's
+        # original unit. Never convert between mass and volume.
+        _, existing_factor = _factor(target["unit"])
+        _, incoming_factor = _factor(unit)
+        updated = (
+            _number(target["numeric_quantity"], zero=True)
+            + amount * incoming_factor / existing_factor
+        )
         target["numeric_quantity"] = float(updated)
         target["quantity"] = f"{_format_amount(updated)} {unit}"
         target["recipe_lines"].append(token)
@@ -373,7 +382,7 @@ def set_shopping_purchased(data, *, item_id, stock_pantry=False):
     if item["checked"]:
         return result
     item["checked"] = True
-    if stock_pantry and item.get("numeric_quantity") is not None:
+    if stock_pantry and not item.get("pantry_stocked") and item.get("numeric_quantity") is not None:
         title, unit = item["title"], item.get("unit", "item")
         current = next(
             (p for p in result["pantry"]
@@ -391,4 +400,5 @@ def set_shopping_purchased(data, *, item_id, stock_pantry=False):
                 quantity=float(_number(current["quantity"], zero=True) + amount),
                 unit=unit
             )
+        item["pantry_stocked"] = True
     return result
