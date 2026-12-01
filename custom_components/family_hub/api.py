@@ -10,7 +10,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from .const import DOMAIN
-from .household import add_chore, add_member, add_reward, claim_chore, review_chore, redeem_reward
+from .household import add_chore, add_member, add_reward, claim_chore, unclaim_chore, review_chore, redeem_reward
 from .organizer import add_event, add_meal, add_shopping_item, set_shopping_checked
 from .routines import add_routine, complete_routine_step, set_presence
 from .exports import export_household, validate_backup
@@ -112,6 +112,9 @@ COMMANDS = {
     }),
     "claim_chore": (claim_chore, {
         vol.Required("chore_id"): str, vol.Required("member_id"): str,
+    }),
+    "unclaim_chore": (unclaim_chore, {
+        vol.Required("completion_id"): str, vol.Required("member_id"): str,
     }),
     "review_chore": (review_chore, {
         vol.Required("completion_id"): str, vol.Required("approver_id"): str,
@@ -381,7 +384,7 @@ def register_api(hass):
             })
             @websocket_api.async_response
             async def handler(hass, connection, msg):
-                if not connection.user.is_admin and name not in ("claim_chore", "redeem_reward", "complete_routine_step", "set_presence", "complete_reminder"):
+                if not connection.user.is_admin and name not in ("claim_chore", "unclaim_chore", "redeem_reward", "complete_routine_step", "set_presence", "complete_reminder"):
                     connection.send_error(msg["id"], "unauthorized", "Administrator required")
                     return
                 try:
