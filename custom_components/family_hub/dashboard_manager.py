@@ -17,7 +17,7 @@ from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.components.lovelace.dashboard import DashboardsCollection
 
 from .const import DOMAIN
-from .dashboard_templates import templates_for_members
+from .dashboard_templates import templates_for_members, family_dashboard
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,6 +97,42 @@ async def _upgrade_pre_release_layout(path, dashboard):
     return True
 
 
+async def _ensure_stock_planning_recipes(dashboard):
+    """Add Recipes & Pantry only to the recognizable pre-release Planning view.
+
+    Existing user-edited card orders, additional custom cards and unrelated
+    Lovelace dashboards are untouched. Running this twice is idempotent.
+    """
+    try:
+        config = await dashboard.async_load(False)
+    except (ValueError, OSError):
+        return False
+    if not isinstance(config, dict):
+        return False
+    template = next(
+        view for view in family_dashboard()["views"] if view["path"] == "planning"
+    )
+    expected = template["cards"]
+    old_stock = [
+        card for card in expected
+        if card["type"] != "custom:family-hub-recipes-card"
+    ]
+    view = next(
+        (v for v in config.get("views", []) if v.get("path") == "planning"),
+        None,
+    )
+    if view is None or view.get("cards") != old_stock:
+        return False
+    modified = deepcopy(config)
+    current = next(
+        v for v in modified["views"] if v.get("path") == "planning"
+    )
+    current["cards"] = deepcopy(expected)
+    await dashboard.async_save(modified)
+    _LOGGER.info("Added Recipes & Pantry to stock Family Hub Planning view")
+    return True
+
+
 async def async_ensure_dashboards(hass, members):
     """Create missing shared/member dashboards and return their count.
 
@@ -138,6 +174,10 @@ async def async_ensure_dashboards(hass, members):
                         await _upgrade_pre_release_layout(
                             path, lovelace.dashboards[path]
                         )
+                        if path == "family-hub":
+                            await _ensure_stock_planning_recipes(
+                                lovelace.dashboards[path]
+                            )
                     except Exception:
                         _LOGGER.exception(
                             "Unable to upgrade stock Family Hub view %s", path
