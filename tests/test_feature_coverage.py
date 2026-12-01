@@ -43,7 +43,7 @@ MUTATION_FEATURES = {
     "shopping": {"add_shopping_item", "set_shopping_checked"},
     "meals": {"add_meal"},
     "recipes_and_pantry": {"add_recipe", "edit_recipe", "remove_recipe",
-        "set_pantry_item", "remove_pantry_item",
+        "set_pantry_item", "edit_pantry_item", "remove_pantry_item",
         "plan_recipe_meal", "add_recipe_missing_to_shopping",
         "set_shopping_purchased"},
     "announcements": {"add_announcement", "remove_announcement"},
