@@ -7,7 +7,7 @@ unknown measures are left for the person shopping to decide.
 """
 
 from copy import deepcopy
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 import re
 
@@ -364,6 +364,56 @@ def plan_recipe_meal(data, *, recipe_id, day, meal_type="dinner", servings=4):
     )
     result["meals"][-1]["recipe_id"] = recipe_id
     result["meals"][-1]["servings"] = servings
+    return result
+
+
+def add_planned_meals_to_shopping(data, *, start_date, days=7):
+    """Shop planned meals together, allocating each pantry quantity only once.
+
+    Generating groceries from several meals independently could count the same
+    pantry cup twice. This operation walks recipes in day order, reserves
+    pantry stock in memory, then merges genuinely missing amounts into one
+    shopping list. Pantry inventory itself is never consumed or changed.
+    """
+    try:
+        start = date.fromisoformat(start_date)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Invalid shopping plan start date") from exc
+    if type(days) is not int or not 1 <= days <= 31:
+        raise ValueError("Shopping plan must cover 1 to 31 days")
+    end = start + timedelta(days=days)
+    result = deepcopy(data)
+    stock = _pantry_stock(result)
+    planned = sorted(
+        (
+            meal for meal in result.get("meals", [])
+            if meal.get("recipe_id")
+            and start <= date.fromisoformat(meal["day"]) < end
+        ),
+        key=lambda meal: (meal["day"], meal["id"]),
+    )
+    for meal in planned:
+        recipe = _recipe(result, meal["recipe_id"])
+        ratio = Decimal(meal.get("servings", recipe["servings"])) / Decimal(
+            recipe["servings"]
+        )
+        for index, ingredient in enumerate(recipe["ingredients"]):
+            unit = ingredient["unit"]
+            required = _number(ingredient["amount"]) * ratio
+            dimension, factor = _factor(unit)
+            key = (ingredient["name"].casefold(), dimension)
+            reserved = Decimal("0") if ingredient.get("uncertain") else min(
+                required * factor, stock.get(key, Decimal("0"))
+            )
+            stock[key] = max(Decimal("0"), stock.get(key, Decimal("0")) - reserved)
+            missing = (required * factor - reserved) / factor
+            if missing:
+                _merge_shopping(
+                    result, recipe_id="planned-" + meal["id"],
+                    line_index=index, name=ingredient["name"],
+                    amount=missing, unit=unit,
+                    note=ingredient.get("note", "") if ingredient.get("uncertain") else "",
+                )
     return result
 
 
