@@ -254,12 +254,20 @@ def edit_recipe(data, *, recipe_id, title, servings, ingredients, instructions="
 
 
 def remove_recipe(data, *, recipe_id):
-    if any(meal.get("recipe_id") == recipe_id for meal in data.get("meals", [])):
-        raise ValueError("Remove planned meals before deleting this recipe")
+    """Delete a saved recipe while preserving meals already on the calendar.
+
+    A planned meal keeps its title and date as a standalone entry. Only the
+    link to this saved recipe is removed, so deleting a recipe never silently
+    deletes a family's schedule or shopping history.
+    """
     result = deepcopy(data)
     if not any(recipe["id"] == recipe_id for recipe in result["recipes"]):
         raise ValueError("Recipe does not exist")
     result["recipes"] = [r for r in result["recipes"] if r["id"] != recipe_id]
+    for meal in result.get("meals", []):
+        if meal.get("recipe_id") == recipe_id:
+            meal.pop("recipe_id", None)
+            meal.pop("servings", None)
     return result
 
 
