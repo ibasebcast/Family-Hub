@@ -144,7 +144,7 @@ PROTEIN_OPTIONS = {
 }
 
 
-async def browse_recipes_by_protein(hass, protein):
+async def browse_recipes_by_protein(hass, protein, ingredient=""):
     """Return recipes for a main protein without guessing from meal titles.
 
     TheMealDB's category and main-ingredient endpoints return concise meal
@@ -155,16 +155,30 @@ async def browse_recipes_by_protein(hass, protein):
     """
     if not isinstance(protein, str) or protein not in PROTEIN_OPTIONS:
         raise ValueError("Choose a supported main protein")
+    if not isinstance(ingredient, str) or len(ingredient.strip()) > 100:
+        raise ValueError("Enter an ingredient of at most 100 characters")
+    ingredient = " ".join(ingredient.split())
     selection = PROTEIN_OPTIONS[protein]
+    filters = list(selection["filters"])
+    # The development API only supports one ingredient per request. Intersect
+    # stable meal IDs rather than searching titles or requiring a paid endpoint.
+    if ingredient:
+        filters.append(("i", ingredient.replace(" ", "_")))
     responses = await asyncio.gather(*(
         _query(hass, "filter.php", {field: value})
-        for field, value in selection["filters"]
+        for field, value in filters
     ))
+    matching_ids = None
+    if ingredient:
+        matching_ids = {str(meal.get("idMeal", "")) for meal in responses[-1]}
+        responses = responses[:-1]
     unique = {}
     for meals in responses:
         for meal in meals:
             meal_id = str(meal.get("idMeal", ""))
-            if not meal_id.isdigit() or meal_id in unique:
+            if (not meal_id.isdigit() or meal_id in unique
+                    or (matching_ids is not None and meal_id not in matching_ids)):
+
                 continue
             unique[meal_id] = {
                 "id": meal_id,

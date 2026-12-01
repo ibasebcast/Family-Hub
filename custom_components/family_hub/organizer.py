@@ -31,17 +31,22 @@ def set_shopping_checked(data, *, item_id, checked):
     return result
 
 
-def add_meal(data, *, day, title, meal_type="dinner", notes=""):
+MEAL_COURSES = ("main", "appetizer", "side", "dessert", "beverage", "other")
+
+
+def add_meal(data, *, day, title, meal_type="dinner", notes="", course="main"):
     """Schedule a meal; dates must be ISO formatted."""
     date.fromisoformat(day)
     if not title.strip():
         raise ValueError("Meal title is required")
     if meal_type not in {"breakfast", "lunch", "dinner", "snack"}:
         raise ValueError("Invalid meal type")
+    if course not in MEAL_COURSES:
+        raise ValueError("Invalid meal course")
     result = deepcopy(data)
     result["meals"].append({
         "id": new_id(), "day": day, "title": title.strip(),
-        "meal_type": meal_type, "notes": notes,
+        "meal_type": meal_type, "notes": notes, "course": course,
     })
     return result
 

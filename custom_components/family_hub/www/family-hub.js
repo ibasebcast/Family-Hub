@@ -576,7 +576,7 @@ class FamilyHubOverviewCard extends FamilyHubBase {
     </div>`).join("");
     const mealRows=(data.meals||[]).filter(item=>item.day===today)
       .map(item=>`<div class="fh-row"><span>${escapeHtml(item.title)}</span>
-        <small>${escapeHtml(item.meal_type)}</small></div>`).join("");
+        <small>${escapeHtml(item.meal_type)} · ${escapeHtml(item.course||"main")}</small></div>`).join("");
 
     const routines=(data.routines||[]).flatMap(routine=>
       (routine.member_ids||[]).flatMap(memberId=>{

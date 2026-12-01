@@ -83,6 +83,7 @@ COMMANDS = {
             ["breakfast", "lunch", "dinner", "snack"]
         ),
         vol.Required("servings"): vol.All(int, vol.Range(min=1, max=100)),
+        vol.Optional("course", default="main"): vol.In(["main", "appetizer", "side", "dessert", "beverage", "other"]),
     }),
     "set_shopping_purchased": (set_shopping_purchased, {
         vol.Required("item_id"): str,
@@ -112,6 +113,8 @@ COMMANDS = {
     }),
     "update_settings": (update_settings, {
         vol.Optional("currency_name"): str,
+        vol.Optional("recipe_weight_unit"): vol.In(["original", "g", "kg", "oz", "lb"]),
+        vol.Optional("recipe_volume_unit"): vol.In(["original", "ml", "l", "cup", "tbsp", "tsp"]),
         vol.Optional("calendar_entities"): [str],
         vol.Optional("display_user_ids"): [str],
     }),
@@ -139,6 +142,7 @@ COMMANDS = {
         vol.Required("item_id"): str, vol.Required("checked"): bool,
     }),
     "add_meal": (add_meal, {
+        vol.Optional("course", default="main"): vol.In(["main", "appetizer", "side", "dessert", "beverage", "other"]),
         vol.Required("day"): str, vol.Required("title"): str,
         vol.Optional("meal_type", default="dinner"): vol.In(["breakfast", "lunch", "dinner", "snack"]),
         vol.Optional("notes", default=""): str,
@@ -263,7 +267,7 @@ def _display_state(data):
     ]
     state["meals"] = [
         {"title": item["title"], "day": item["day"],
-         "meal_type": item["meal_type"]}
+         "meal_type": item["meal_type"], "course": item.get("course", "main")}
         for item in data["meals"]
     ]
     state["announcements"] = [
@@ -472,6 +476,7 @@ async def websocket_recipe_search(hass, connection, msg):
 @websocket_api.websocket_command({
     vol.Required("type"): "family_hub/recipe_protein_search",
     vol.Required("protein"): str,
+    vol.Optional("ingredient", default=""): str,
 })
 @websocket_api.async_response
 async def websocket_recipe_protein_search(hass, connection, msg):
@@ -480,7 +485,7 @@ async def websocket_recipe_protein_search(hass, connection, msg):
         connection.send_error(msg["id"], "unauthorized", "Administrator required")
         return
     try:
-        results = await browse_recipes_by_protein(hass, msg["protein"])
+        results = await browse_recipes_by_protein(hass, msg["protein"], msg.get("ingredient", ""))
         connection.send_result(msg["id"], results)
     except ValueError as exc:
         connection.send_error(msg["id"], "provider_error", str(exc))

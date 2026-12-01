@@ -381,7 +381,7 @@ def add_recipe_missing_to_shopping(data, *, recipe_id, servings, overrides=None)
     return result
 
 
-def plan_recipe_meal(data, *, recipe_id, day, meal_type="dinner", servings=4):
+def plan_recipe_meal(data, *, recipe_id, day, meal_type="dinner", servings=4, course="main"):
     """Link a recipe and serving count to the existing meal planner."""
     recipe = _recipe(data, recipe_id)
     if type(servings) is not int or not 1 <= servings <= 100:
@@ -389,7 +389,7 @@ def plan_recipe_meal(data, *, recipe_id, day, meal_type="dinner", servings=4):
     from .organizer import add_meal
     result = add_meal(
         data, day=day, title=recipe["title"], meal_type=meal_type,
-        notes="",
+        notes="", course=course,
     )
     result["meals"][-1]["recipe_id"] = recipe_id
     result["meals"][-1]["servings"] = servings

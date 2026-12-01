@@ -119,6 +119,23 @@ The v3→v4 storage migration adds empty recipe/pantry sections without deleting
 existing household data, and backups include these records and planned-meal
 links. Existing manually customized dashboards are not overwritten.
 
+## Course-based meal planning and measurement preferences
+
+Choose a main protein and optionally select a pantry ingredient or type one.
+The development provider intersects its separate protein and ingredient result
+sets, so a match requires both filters. Provider ingredient names must match
+its catalog; broad names may not include every variety.
+
+Choose preferred weight and volume units in Manage → Settings. The recipe
+checklist and pantry display convert compatible measurements without changing
+saved quantities. Original units remain available in editors.
+
+Plan recipes by date, meal type and course (main, appetizer, side, dessert,
+beverage or other). The Meal planner groups dishes into menus. Each recipe has
+its own servings; the existing combined shopping calculation handles every
+course and reserves pantry stock only once. Older planned meals are treated as
+main courses. Remove linked meal entries before deleting a saved recipe.
+
 ## Setup and day-to-day use
 
 After installing the custom repository through HACS, add **Family Hub** under

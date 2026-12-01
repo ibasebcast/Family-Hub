@@ -52,20 +52,32 @@
   class FamilyHubMealsCard extends OrganizerCard {
     render(){
       if(!this.shadowRoot)return;
-      const meals=(this.data.meals||[]).slice().sort((a,b)=>a.day.localeCompare(b.day));
+      const order=["appetizer","main","side","dessert","beverage","other"];
+      const labels={appetizer:"Appetizer",main:"Main course",side:"Side dish",dessert:"Dessert",beverage:"Beverage",other:"Other"};
+      const meals=(this.data.meals||[]).slice().sort((a,b)=>a.day.localeCompare(b.day)||
+        ["breakfast","lunch","dinner","snack"].indexOf(a.meal_type)-["breakfast","lunch","dinner","snack"].indexOf(b.meal_type)||
+        order.indexOf(a.course||"main")-order.indexOf(b.course||"main"));
+      // Group by day and meal type; multiple dishes in each course are valid.
+      const menus=new Map();
+      for(const meal of meals){
+        const key=meal.day+" · "+meal.meal_type;
+        if(!menus.has(key))menus.set(key,[]);
+        menus.get(key).push(meal);
+      }
       this.show("Meal planner",`<form id="new-meal">
         <input name="day" type="date" aria-label="Date" required>
         <input name="title" placeholder="Meal" aria-label="Meal" required>
         <select name="meal_type" aria-label="Meal type"><option>dinner</option>
           <option>breakfast</option><option>lunch</option><option>snack</option></select>
+        <select name="course" aria-label="Course">${["main",...order.filter(c=>c!=="main")].map(c=>`<option value="${c}">${labels[c]}</option>`).join("")}</select>
         <button>Add</button></form>
-        ${meals.map(meal=>`<div class="item"><span><strong>${esc(meal.title)}</strong>
-          <small>${esc(meal.day)} · ${esc(meal.meal_type)}</small></span>
-          <button data-delete="${esc(meal.id)}">Remove</button></div>`).join("")}
+        ${[...menus].map(([key,dishes])=>`<h3>${esc(key)}</h3>${dishes.map(meal=>`<div class="item"><span><strong>${esc(meal.title)}</strong>
+          <small>${esc(labels[meal.course]||"Main course")}${meal.servings?" · "+esc(meal.servings)+" servings":""}</small></span>
+          <button data-delete="${esc(meal.id)}">Remove</button></div>`).join("")}`).join("")}
         ${meals.length?"":"<p>No meals planned</p>"}`);
       this.shadowRoot.querySelector("#new-meal").onsubmit=event=>{
         event.preventDefault();const f=event.target.elements;
-        this.send("add_meal",{day:f.day.value,title:f.title.value,meal_type:f.meal_type.value});
+        this.send("add_meal",{day:f.day.value,title:f.title.value,meal_type:f.meal_type.value,course:f.course.value});
       };
       this.shadowRoot.querySelectorAll("[data-delete]").forEach(button=>{
         button.onclick=()=>this.send("delete_record",{collection:"meals",record_id:button.dataset.delete});

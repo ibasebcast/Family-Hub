@@ -299,6 +299,7 @@
         field("day", "Date", record.day || this.todayKey(), "date", true),
         options("meal_type", "Meal type", ["breakfast", "lunch", "dinner", "snack"],
           record.meal_type || "dinner"),
+        options("course", "Course", ["main","appetizer","side","dessert","beverage","other"], record.course || "main"),
         textarea("notes", "Notes", record.notes || ""),
       ].join("");
       if (collection === "events") return [
@@ -374,7 +375,7 @@
       };
       if (collection === "meals") return {
         title:value("title").trim(), day:value("day"),
-        meal_type:value("meal_type"), notes:value("notes"),
+        meal_type:value("meal_type"), course:value("course"), notes:value("notes"),
       };
       if (collection === "events") return {
         title:value("title").trim(), starts_at:iso("starts_at"),
@@ -533,6 +534,10 @@
           <form id="settings-form" class="fields">
             <label>Points currency<input name="currency_name" required
               value="${esc(data.settings?.currency_name || "Points")}"></label>
+            <label>Recipe weight<select name="recipe_weight_unit">
+              ${["original","g","kg","oz","lb"].map(u=>`<option value="${u}" ${u===(data.settings?.recipe_weight_unit||"original")?"selected":""}>${u}</option>`).join("")}</select></label>
+            <label>Recipe volume<select name="recipe_volume_unit">
+              ${["original","ml","l","cup","tbsp","tsp"].map(u=>`<option value="${u}" ${u===(data.settings?.recipe_volume_unit||"original")?"selected":""}>${u}</option>`).join("")}</select></label>
             ${this.calendarPicker()}
             <label class="wide">Authorized display account IDs
               <input name="display_user_ids"
@@ -720,6 +725,8 @@
           .map(item => item.trim()).filter(Boolean);
         this.command("update_settings", {
           currency_name:fields.namedItem("currency_name").value.trim(),
+          recipe_weight_unit:fields.namedItem("recipe_weight_unit").value,
+          recipe_volume_unit:fields.namedItem("recipe_volume_unit").value,
           calendar_entities:[...settings.querySelectorAll("[data-calendar-id]:checked")]
             .map(input => input.dataset.calendarId),
           display_user_ids:list("display_user_ids"),
