@@ -186,3 +186,83 @@ def test_fractional_and_invalid_quantities_are_rejected():
         set_pantry_item(empty_household(), name="Milk", quantity=1, unit="kg of cups")
     with pytest.raises(ValueError):
         recipe_checklist(recipe_data()[0],recipe_id="missing",servings=4)
+
+
+def test_weekly_meal_planning_allocates_shared_pantry_once():
+    data, first_id = recipe_data([
+        {"name": "Milk", "amount": 1, "unit": "cup"},
+    ])
+    data = add_recipe(data,title="Second meal",servings=4,ingredients=[
+        {"name": "Milk", "amount": 2, "unit": "cup"},
+    ])
+    other_id = data["recipes"][-1]["id"]
+    data = set_pantry_item(data,name="Milk",quantity=1,unit="cup")
+    data = plan_recipe_meal(
+        data,recipe_id=first_id,day="2026-12-04",servings=4,
+    )
+    data = plan_recipe_meal(
+        data,recipe_id=other_id,day="2026-12-05",servings=4,
+    )
+    from custom_components.family_hub.recipes import add_planned_meals_to_shopping
+
+    planned = add_planned_meals_to_shopping(
+        data,start_date="2026-12-04",days=7,
+    )
+    # Three cups needed, one in pantry. Both meals share the same inventory.
+    assert len(planned["shopping"]) == 1
+    assert planned["shopping"][0]["quantity"] == "2 cup"
+    assert planned["shopping"][0]["title"] == "Milk"
+    assert data["pantry"][0]["quantity"] == 1
+    assert data["shopping"] == []
+    assert add_planned_meals_to_shopping(
+        planned,start_date="2026-12-04",days=7,
+    )["shopping"] == planned["shopping"]
+
+
+def test_compatible_ingredient_units_merge_with_correct_conversion():
+    data, first_id = recipe_data([
+        {"name": "Milk", "amount": 1, "unit": "cup"},
+    ])
+    data = add_recipe(data,title="Another recipe",servings=4,ingredients=[
+        {"name": "Milk", "amount": 3, "unit": "tbsp"},
+    ])
+    second_id = data["recipes"][-1]["id"]
+    shopping = add_recipe_missing_to_shopping(
+        data,recipe_id=first_id,servings=4,
+    )
+    shopping = add_recipe_missing_to_shopping(
+        shopping,recipe_id=second_id,servings=4,
+    )
+    assert len(shopping["shopping"]) == 1
+    assert shopping["shopping"][0]["numeric_quantity"] == pytest.approx(1.1875)
+    assert shopping["shopping"][0]["unit"] == "cup"
+
+
+def test_same_recipe_can_be_shopped_again_after_previous_items_purchased():
+    data, recipe_id = recipe_data([
+        {"name": "Milk", "amount": 2, "unit": "cup"},
+    ])
+    first = add_recipe_missing_to_shopping(data,recipe_id=recipe_id,servings=4)
+    purchased = set_shopping_purchased(
+        first,item_id=first["shopping"][0]["id"],stock_pantry=False,
+    )
+    again = add_recipe_missing_to_shopping(
+        purchased,recipe_id=recipe_id,servings=4,
+    )
+    assert len(again["shopping"]) == 2
+    assert again["shopping"][0]["checked"] is True
+    assert again["shopping"][1]["checked"] is False
+
+
+def test_unchecked_then_rechecked_purchase_cannot_stock_the_same_item_twice():
+    data, recipe_id = recipe_data([
+        {"name": "Milk", "amount": 1, "unit": "cup"}
+    ])
+    data = add_recipe_missing_to_shopping(data,recipe_id=recipe_id,servings=4)
+    item_id=data["shopping"][0]["id"]
+    purchased=set_shopping_purchased(data,item_id=item_id,stock_pantry=True)
+    from custom_components.family_hub.organizer import set_shopping_checked
+    unchecked=set_shopping_checked(purchased,item_id=item_id,checked=False)
+    again=set_shopping_purchased(unchecked,item_id=item_id,stock_pantry=True)
+    assert again["pantry"][0]["quantity"]==1
+    assert again["shopping"][0]["pantry_stocked"] is True
