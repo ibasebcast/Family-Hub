@@ -10,7 +10,7 @@
     ["salmon","Salmon"],["lamb","Lamb"],["tofu","Tofu"],
     ["eggs","Eggs"],["beans","Beans & chickpeas"],
   ];
-  const units = ["item","cup","tbsp","tsp","ml","l","g","kg","oz","lb"];
+  const units = ["item","g","kg","oz","lb","ml","l","tsp","tbsp","cup","pint","qt"];
   const unitsHTML = active => units.map(u=>`<option ${u===active?"selected":""}>${u}</option>`).join("");
   const num = n => Number(n).toLocaleString(undefined,{maximumFractionDigits:3});
   // Convert only for display, never rewrite stored measured quantities.
@@ -172,7 +172,7 @@ keep their dates and titles, but will no longer link to this recipe.`)) return;
             placeholder="Cooking steps…">${esc(d.instructions)}</textarea></label>
           <div class="wide"><strong>Ingredients</strong>
             ${d.ingredients.map((x,i)=>`<div class="line">
-              <span>${esc(x.name)} · ${num(x.amount)} ${esc(x.unit)}
+              <span>${esc(x.name)} · ${esc(showMeasure(x.amount,x.unit,this.data?.settings))}
                 ${x.note?" · "+esc(x.note):""}</span>
               <button class="secondary" type="button" data-drop="${i}">Remove</button>
             </div>`).join("")||'<p class="muted">Add ingredients below.</p>'}
@@ -180,7 +180,7 @@ keep their dates and titles, but will no longer link to this recipe.`)) return;
           <div class="wide ingredient-add">
             <label>Ingredient<input name="ingredient" placeholder="Name"></label>
             <label>Quantity<input name="amount" type="number" step="any" min=".001" value="1"></label>
-            <label>Unit<select name="unit">${unitsHTML("item")}</select></label>
+            <label>Unit<select name="unit">${unitsHTML(this.data?.settings?.mass_unit||"oz")}</select></label>
             <button type="button" id="add-ingredient" class="secondary">Add ingredient</button>
           </div>
           <div class="actions wide"><button class="primary">Save recipe</button>
@@ -287,12 +287,16 @@ keep their dates and titles, but will no longer link to this recipe.`)) return;
           <label class="line check">
             <input type="checkbox" data-have="${x.index}" ${x.have?"checked":""}>
             <span><strong>${esc(x.name)}</strong>
-              <small>${x.note?esc(x.note):num(x.required)+" "+esc(x.unit)}
-                ${x.in_pantry?" · Pantry: "+num(x.in_pantry)+" "+esc(x.unit):""}</small></span>
+              <small>${x.note?esc(x.note):esc(showMeasure(x.required,x.unit,this.data?.settings))}
+                ${x.in_pantry?" · Pantry: "+esc(showMeasure(x.in_pantry,x.unit,this.data?.settings)):""}</small></span>
             <span class="status">${x.have?"Have it":x.uncertain?"Check measure":
-              "Buy "+num(x.missing)+" "+esc(x.unit)}</span>
+              "Buy "+esc(showMeasure(x.missing,x.unit,this.data?.settings))}</span>
           </label>`).join("")||'<p class="muted">Checking pantry…</p>'}</div>
-        <p class="muted">Quick checks affect this recipe only, not stored pantry stock.</p>
+        <p class="muted">Quick checks affect this recipe only, not stored pantry stock.
+          Default weights: ${esc(this.data?.settings?.mass_unit||"oz")};
+          liquids: ${esc(this.data?.settings?.volume_unit||"cup")}.
+          <a href="/family-hub/manage">Change defaults in Settings</a>.
+        </p>
         <button id="add-missing" class="primary">Add missing to shopping</button>
         <form id="plan" class="grid">
           <label>Meal date<input type="date" name="day" required></label>
@@ -312,7 +316,7 @@ keep their dates and titles, but will no longer link to this recipe.`)) return;
           correct individual recipes without changing inventory.</p>
         <div class="items">${items.map(x=>`<div class="line">
           <span><strong>${esc(x.name)}</strong><small>
-            ${num(x.quantity)} ${esc(x.unit)}</small></span>
+            ${esc(showMeasure(x.quantity,x.unit,this.data?.settings))}</small></span>
           <button class="secondary" data-edit-pantry="${esc(x.id)}">Edit</button>
           <button class="secondary danger" data-remove-pantry="${esc(x.id)}">Remove</button>
         </div>`).join("")||'<p class="muted">Nothing inventoried yet.</p>'}</div>
@@ -320,7 +324,7 @@ keep their dates and titles, but will no longer link to this recipe.`)) return;
           <label>Ingredient<input name="name" required value="${esc(d?.name||"")}"></label>
           <label>Quantity<input type="number" name="quantity" min="0" step="any"
             value="${d?.quantity??1}" required></label>
-          <label>Unit<select name="unit">${unitsHTML(d?.unit||"item")}</select></label>
+          <label>Unit<select name="unit">${unitsHTML(d?.unit||this.data?.settings?.mass_unit||"oz")}</select></label>
           <div class="actions"><button class="primary">Save inventory</button>
           ${d?'<button class="secondary" type="button" id="cancel-pantry">Cancel</button>':""}
           </div></form>
