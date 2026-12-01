@@ -159,3 +159,51 @@ async def test_invalid_protein_is_rejected_before_any_provider_request(monkeypat
 async def test_no_provider_matches_is_an_empty_list_not_an_error(monkeypatch):
     monkeypatch.setattr(recipe_sources, "_query", AsyncMock(return_value=[]))
     assert await recipe_sources.browse_recipes_by_protein(None, "tofu") == []
+
+
+@pytest.mark.asyncio
+async def test_chicken_plus_rice_uses_free_single_ingredient_intersection(monkeypatch):
+    requests = []
+    async def fake_query(hass, endpoint, params):
+        requests.append((endpoint, params))
+        if params == {"c": "Chicken"}:
+            return [
+                {"idMeal":"101","strMeal":"Chicken rice dish"},
+                {"idMeal":"102","strMeal":"Chicken roast"},
+            ]
+        if params == {"i": "Rice"}:
+            return [
+                {"idMeal":"101","strMeal":"Chicken rice dish"},
+                {"idMeal":"103","strMeal":"Rice bowl"},
+            ]
+        return []
+    monkeypatch.setattr(recipe_sources,"_query",fake_query)
+    found=await recipe_sources.browse_recipes_by_protein(None,"chicken"," Rice ")
+    assert [meal["id"] for meal in found] == ["101"]
+    assert requests == [
+        ("filter.php",{"c":"Chicken"}),("filter.php",{"i":"Rice"})
+    ]
+
+
+@pytest.mark.asyncio
+async def test_search_with_typed_multiword_pantry_ingredient(monkeypatch):
+    requests=[]
+    async def fake_query(hass, endpoint, params):
+        requests.append(params)
+        return [{"idMeal":"20","strMeal":"Generic meal"}]
+    monkeypatch.setattr(recipe_sources,"_query",fake_query)
+    found=await recipe_sources.browse_recipes_by_protein(
+        None,"turkey","  Brown   Rice  "
+    )
+    assert len(found) == 1
+    assert requests == [{"i":"Turkey"},{"i":"Brown_Rice"}]
+
+
+@pytest.mark.asyncio
+async def test_additional_ingredient_rejects_invalid_urls_and_long_search(monkeypatch):
+    async_query=AsyncMock()
+    monkeypatch.setattr(recipe_sources,"_query",async_query)
+    for bad in ("https://localhost/admin","!"*100, 15):
+        with pytest.raises(ValueError,match="Additional ingredient"):
+            await recipe_sources.browse_recipes_by_protein(None,"chicken",bad)
+    async_query.assert_not_awaited()
