@@ -400,5 +400,9 @@ def set_shopping_purchased(data, *, item_id, stock_pantry=False):
                 quantity=float(_number(current["quantity"], zero=True) + amount),
                 unit=unit
             )
-        item["pantry_stocked"] = True
+        # set_pantry_item returns a fresh snapshot; locate the purchased
+        # record again so its stocked marker is actually persisted.
+        next(x for x in result["shopping"] if x["id"] == item_id)[
+            "pantry_stocked"
+        ] = True
     return result
