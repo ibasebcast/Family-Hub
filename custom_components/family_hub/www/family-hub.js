@@ -87,6 +87,7 @@ class FamilyHubBase extends HTMLElement {
   set hass(hass) {
     const previous = this._hass;
     this._hass = hass;
+    window.familyHubFrontendWatch?.(hass);
     // Fetch once per card mount, not on every Home Assistant state update.
     if (!previous && hass) this.refresh();
   }
@@ -310,6 +311,7 @@ class FamilyHubOverviewCard extends FamilyHubBase {
   set hass(value) {
     const first = !this._hass;
     this._hass = value;
+    window.familyHubFrontendWatch?.(value);
     if (first && value) this.refresh();
     else if (this.data) this.render();
   }
