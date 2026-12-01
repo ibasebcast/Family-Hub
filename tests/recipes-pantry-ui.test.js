@@ -249,3 +249,64 @@ test("provider recipe result fields are escaped in protein browse results",async
   assert.doesNotMatch(html,/<script>x/);
   assert.doesNotMatch(html,/src="javascript:/);
 });
+
+
+test("combined protein and typed ingredient is sent to the backend",async()=>{
+  const {card,requests}=setup();
+  card._hass.callWS=async message=>{
+    requests.push(message);
+    if(message.type==="family_hub/recipe_protein_search")return [{
+      id:"12345",title:"Generic rice dinner",category:"Chicken",
+      image:"",provider:"TheMealDB",
+    }];
+    return card.data;
+  };
+  await card.browseProtein("chicken","Rice");
+  const query=requests.find(x=>x.type==="family_hub/recipe_protein_search");
+  assert.equal(query.protein,"chicken");
+  assert.equal(query.also_include,"Rice");
+  assert.match(card.shadowRoot.innerHTML,/Protein: Chicken \+ Rice/);
+  assert.match(card.shadowRoot.innerHTML,/Generic rice dinner/);
+});
+
+test("protein search suggests pantry items but still accepts typed text",()=>{
+  const {card}=setup();
+  card.render();
+  const html=card.shadowRoot.innerHTML;
+  assert.match(html,/Also include \(optional\)/);
+  assert.match(html,/name="also_include"/);
+  assert.match(html,/list="family-hub-pantry-options"/);
+  assert.match(html,/option value="Milk"/);
+  assert.match(html,/placeholder="Rice, garlic, tomatoes/);
+});
+
+test("saved recipes expose direct Delete buttons without opening detail",()=>{
+  const {card}=setup();
+  card.render();
+  const html=card.shadowRoot.innerHTML;
+  assert.match(html,/data-delete-recipe="recipe-1"/);
+  assert.match(html,/Delete saved recipe Generic dinner/);
+});
+
+test("Delete confirms and removes stored recipe using its original ID",async()=>{
+  const {card,requests,state}=setup();
+  await card.choose("recipe-1");
+  const ok=await card.deleteSavedRecipe("recipe-1");
+  assert.equal(ok,undefined);
+  const call=requests.find(x=>x.type==="family_hub/remove_recipe");
+  assert.equal(call.recipe_id,"recipe-1");
+  // In production the server returns a state without the removed recipe.
+  assert.equal(state.recipes[0].title,"Generic dinner");
+});
+
+test("measurement defaults apply to new ingredients and pantry display",()=>{
+  const {card,state}=setup();
+  state.settings={mass_unit:"g",volume_unit:"ml"};
+  card.render();
+  card.startEdit();
+  assert.match(card.shadowRoot.innerHTML,/<option selected>g<\/option>/);
+  card.editor=null;
+  card.tab="pantry";
+  card.render();
+  assert.match(card.shadowRoot.innerHTML,/236\.588 ml/);
+});
