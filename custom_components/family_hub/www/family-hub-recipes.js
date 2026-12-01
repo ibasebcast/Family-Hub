@@ -363,11 +363,15 @@
       const pantryForm=root.querySelector("#pantry-form");
       if(pantryForm)pantryForm.onsubmit=async e=>{
         e.preventDefault();const f=pantryForm.elements;
-        const saved=await this.send("set_pantry_item",{
+        const payload={
           name:f.namedItem("name").value.trim(),
           quantity:Number(f.namedItem("quantity").value),
           unit:f.namedItem("unit").value
-        },"Pantry updated");
+        };
+        if(this.pantryEdit)payload.item_id=this.pantryEdit.id;
+        const saved=await this.send(
+          this.pantryEdit?"edit_pantry_item":"set_pantry_item",
+          payload,"Pantry updated");
         if(saved){this.pantryEdit=null;if(this.selected)await this.recalculate();}
       };
       const cancel=root.querySelector("#cancel-pantry");
