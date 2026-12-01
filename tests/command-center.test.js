@@ -253,3 +253,66 @@ test("authorized wall dashboard shows routines but no completion buttons",()=>{
   assert.doesNotMatch(html,/data-routine=/);
   assert.doesNotMatch(html,/data-claim=/);
 });
+
+
+test("completed chores show Undo instead of a second Done action",()=>{
+  const {card}=makeCard();
+  const today=card.selectedDay;
+  card.data.chores=[{
+    id:"chore-1",title:"Generic chore",points:10,
+    assignee_ids:["one"],recurrence:"daily"
+  }];
+  card.data.completions=[{
+    id:"completion-1",chore_id:"chore-1",member_id:"one",
+    period:today,status:"approved"
+  }];
+  card.render();
+  const html=card.shadowRoot.innerHTML;
+  assert.match(html,/data-undo="completion-1"/);
+  assert.match(html,/data-undo-member="one"/);
+  assert.match(html,/>Undo<\/button>/);
+  assert.match(html,/data-claim="chore-1"/);
+});
+
+test("undo sends the exact completion ID to the authenticated API",async()=>{
+  const {card,requests}=makeCard();
+  await card.mutate("unclaim_chore",{
+    completion_id:"completion-1",member_id:"one"
+  });
+  assert.ok(requests.some(req=>
+    req.type==="family_hub/unclaim_chore" &&
+    req.completion_id==="completion-1" &&
+    req.member_id==="one"
+  ));
+});
+
+test("an undone completion returns the chore to the active list",()=>{
+  const {card}=makeCard();
+  const today=card.selectedDay;
+  card.data.chores=[{
+    id:"chore-1",title:"Generic chore",points:5,
+    assignee_ids:["one"],recurrence:"daily"
+  }];
+  card.data.completions=[{
+    id:"completion-1",chore_id:"chore-1",member_id:"one",
+    period:today,status:"undone"
+  }];
+  card.render();
+  const html=card.shadowRoot.innerHTML;
+  assert.match(html,/data-claim="chore-1"/);
+  assert.doesNotMatch(html,/data-undo="completion-1"/);
+});
+
+test("read-only wall does not expose Undo even for a completed chore",()=>{
+  const {card}=makeCard({admin:true,config:{read_only:true}});
+  card.data.chores=[{
+    id:"chore-1",title:"Generic chore",points:5,
+    assignee_ids:["one"],recurrence:"daily"
+  }];
+  card.data.completions=[{
+    id:"completion-1",chore_id:"chore-1",member_id:"one",
+    period:card.selectedDay,status:"approved"
+  }];
+  card.render();
+  assert.doesNotMatch(card.shadowRoot.innerHTML,/data-undo=/);
+});
