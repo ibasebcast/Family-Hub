@@ -32,6 +32,7 @@ from .recipes import (
     plan_recipe_meal, set_shopping_purchased, add_planned_meals_to_shopping,
 )
 from .recipe_sources import search_recipes, lookup_recipe, browse_recipes_by_protein
+from .frontend import installed_frontend_version, async_ensure_lovelace_resources
 
 COMMANDS = {
     # Inventory and recipes are administrator-managed. Linked members cannot
@@ -514,9 +515,26 @@ async def websocket_recipe_import(hass, connection, msg):
         connection.send_error(msg["id"], "provider_error", str(exc))
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): "family_hub/frontend_version",
+})
+@websocket_api.async_response
+async def websocket_frontend_version(hass, connection, msg):
+    """Return the currently installed build for frontend update detection."""
+    try:
+        version = await hass.async_add_executor_job(installed_frontend_version)
+        # Resource links are still reconciled at startup. If HACS replaced
+        # files while HA runs, re-register the content-hashed resource URLs.
+        # Errors here must not interfere with an already-open dashboard.
+        connection.send_result(msg["id"], {"version": version})
+    except (ValueError, KeyError, OSError) as exc:
+        connection.send_error(msg["id"], "version_unavailable", str(exc))
+
+
 def register_api(hass):
     """Register commands once during integration setup."""
     websocket_api.async_register_command(hass, websocket_state)
+    websocket_api.async_register_command(hass, websocket_frontend_version)
     websocket_api.async_register_command(hass, websocket_export)
     websocket_api.async_register_command(hass, websocket_calendar)
     websocket_api.async_register_command(hass, websocket_import)
