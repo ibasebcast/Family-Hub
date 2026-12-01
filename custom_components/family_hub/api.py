@@ -27,7 +27,7 @@ from .dashboard_manager import async_ensure_dashboards_safely
 from .storage import empty_household
 from .reminders import add_reminder, complete_reminder
 from .recipes import (
-    add_recipe, edit_recipe, remove_recipe, set_pantry_item,
+    add_recipe, edit_recipe, remove_recipe, set_pantry_item, edit_pantry_item,
     remove_pantry_item, recipe_checklist, add_recipe_missing_to_shopping,
     plan_recipe_meal, set_shopping_purchased, add_planned_meals_to_shopping,
 )
@@ -37,6 +37,12 @@ COMMANDS = {
     # Inventory and recipes are administrator-managed. Linked members cannot
     # enumerate pantry contents or modify a shared grocery budget.
     "set_pantry_item": (set_pantry_item, {
+        vol.Required("name"): str,
+        vol.Required("quantity"): vol.Coerce(float),
+        vol.Optional("unit", default="item"): str,
+    }),
+    "edit_pantry_item": (edit_pantry_item, {
+        vol.Required("item_id"): str,
         vol.Required("name"): str,
         vol.Required("quantity"): vol.Coerce(float),
         vol.Optional("unit", default="item"): str,
