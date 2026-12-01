@@ -32,6 +32,7 @@
     set hass(value) {
       const initial = !this._hass;
       this._hass = value;
+      window.familyHubFrontendWatch?.(value);
       if (initial) this.refresh();
     }
     getCardSize() { return 8; }
