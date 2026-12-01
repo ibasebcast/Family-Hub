@@ -6,7 +6,7 @@ downgrades or optional modules do not silently erase household information.
 
 from copy import deepcopy
 
-CURRENT_SCHEMA = 3
+CURRENT_SCHEMA = 4
 
 
 def migrate_household(saved):
@@ -31,10 +31,18 @@ def migrate_household(saved):
         data.setdefault("reminders", [])
         data.setdefault("settings", {}).setdefault("display_user_ids", [])
         data["schema_version"] = 3
+    if data["schema_version"] == 3:
+        # These two lists were introduced in v4. Existing household records,
+        # shopping entries and custom dashboard configurations remain intact.
+        data.setdefault("pantry", [])
+        data.setdefault("recipes", [])
+        data["schema_version"] = 4
     # Backfill keys for older snapshots that declared the current version.
     data.setdefault("reminders", [])
     data.setdefault("settings", {}).setdefault("display_user_ids", [])
     # Rotations were introduced after the schema version was incremented.
     # Backfill them for already-migrated households without dropping records.
     data.setdefault("rotations", [])
+    data.setdefault("pantry", [])
+    data.setdefault("recipes", [])
     return data
