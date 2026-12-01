@@ -144,7 +144,7 @@ PROTEIN_OPTIONS = {
 }
 
 
-async def browse_recipes_by_protein(hass, protein):
+async def browse_recipes_by_protein(hass, protein, also_include=""):
     """Return recipes for a main protein without guessing from meal titles.
 
     TheMealDB's category and main-ingredient endpoints return concise meal
@@ -155,6 +155,11 @@ async def browse_recipes_by_protein(hass, protein):
     """
     if not isinstance(protein, str) or protein not in PROTEIN_OPTIONS:
         raise ValueError("Choose a supported main protein")
+    if not isinstance(also_include, str) or len(also_include) > 70:
+        raise ValueError("Additional ingredient must be at most 70 characters")
+    ingredient = " ".join(also_include.strip().split())
+    if ingredient and not re.fullmatch(r"[\w '’\-]+", ingredient, flags=re.UNICODE):
+        raise ValueError("Additional ingredient contains unsupported characters")
     selection = PROTEIN_OPTIONS[protein]
     responses = await asyncio.gather(*(
         _query(hass, "filter.php", {field: value})
@@ -174,6 +179,18 @@ async def browse_recipes_by_protein(hass, protein):
                 "image": str(meal.get("strMealThumb") or ""),
                 "provider": "TheMealDB",
             }
+    if ingredient:
+        # V1 cannot filter two ingredients in one request. Intersect the
+        # provider's single-ingredient matches by stable ID instead.
+        # This remains provider-grounded and makes Chicken + Rice possible.
+        combined = await _query(
+            hass, "filter.php", {"i": ingredient.replace(" ", "_")}
+        )
+        matching = {str(meal.get("idMeal")) for meal in combined}
+        unique = {
+            meal_id: meal for meal_id, meal in unique.items()
+            if meal_id in matching
+        }
     return sorted(unique.values(), key=lambda meal: meal["title"].casefold())[:60]
 
 
