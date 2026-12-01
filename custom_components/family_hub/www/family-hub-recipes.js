@@ -45,7 +45,9 @@
     }
     setConfig(config) { this.config=config||{};this.render(); }
     set hass(value) {
-      const first=!this._hass;this._hass=value;if(first)this.refresh();
+      const first=!this._hass;this._hass=value;
+      window.familyHubFrontendWatch?.(value);
+      if(first)this.refresh();
     }
     getCardSize() {return 12;}
     get recipe() {return (this.data.recipes||[]).find(r=>r.id===this.selected);}
