@@ -10,6 +10,7 @@ from datetime import date
 from .ledger import balance, record_transaction, redeem
 from .models import Chore, Member, Reward, new_id, timestamp
 from .schedules import period_key
+from .chore_schedule import due_assignments, schedule_status
 
 
 def _member(data, member_id):
@@ -74,8 +75,9 @@ def claim_chore(data, *, chore_id, member_id, day: date):
     # completions or credit while an assigned member is away.
     if data.get("presence", {}).get(member_id) is False:
         raise ValueError("Chore claims are paused while this member is away")
-    current_assignee = active_rotating_assignee(chore, day)
-    if current_assignee is not None and current_assignee != member_id:
+    if schedule_status(data, day) != "active":
+        raise ValueError("Chores are not scheduled for today")
+    if member_id not in due_assignments(data, day).get(chore_id, []):
         raise ValueError("This rotating chore is assigned to another member today")
     period = period_key(chore["recurrence"], day)
     if any(c["chore_id"] == chore_id and c["member_id"] == member_id
