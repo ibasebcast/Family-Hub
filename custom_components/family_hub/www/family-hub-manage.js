@@ -562,6 +562,7 @@
         <h3>Chore schedule</h3>
         <p class="hint">Current status: <strong>${esc(choreSchedule.status || "active")}</strong>.
           Pause, skip or shift without changing existing points or completion history.</p>
+        <p class="hint">Next household chore day: <strong>${esc(choreSchedule.next_active || "Not scheduled")}</strong></p>
         <form id="chore-schedule-form" class="fields">
           <label>First active week<input type="date" name="anchor" required
             value="${esc(choreSchedule.anchor === "1970-01-05" ? this.todayKey() : choreSchedule.anchor || this.todayKey())}"></label>
@@ -575,11 +576,11 @@
           </div>
           <div class="form-actions wide"><button type="submit" class="primary">Save schedule</button></div>
         </form>
-        <label>Resume date (optional)<input type="date" id="chore-resume-date"></label>
+        <label>Resume date (optional)<input type="date" id="chore-resume-date" value="${esc(choreSchedule.resume_on || "")}"></label>
         <div class="form-actions">
           <button type="button" data-schedule-action="pause" ${choreSchedule.paused ? "disabled" : ""}>Pause chores</button>
           <button type="button" data-schedule-action="resume" ${!choreSchedule.paused ? "disabled" : ""}>Resume chores</button>
-          <button type="button" data-schedule-action="skip">Skip this week</button>
+          <button type="button" data-schedule-action="skip">Skip ${weekIndex === 0 ? "this" : "selected"} week</button>
           <button type="button" data-schedule-action="backward">Shift back 1 week</button>
           <button type="button" data-schedule-action="forward">Shift forward 1 week</button>
         </div>
@@ -782,7 +783,10 @@
             if (["skip","forward","backward"].includes(action) &&
                 !window.confirm("Change the future chore schedule?")) return;
             const until = root.querySelector("#chore-resume-date").value;
-            this.command("change_chore_schedule", {action, ...(action === "pause" && until ? {until} : {})});
+            const week_of = preview[weekIndex * 7]?.day;
+            this.command("change_chore_schedule", {action,
+              ...(action === "pause" && until ? {until} : {}),
+              ...(action === "skip" && week_of ? {week_of} : {})});
           };
         });
         root.querySelector("#chore-week-prev").onclick = () => {
