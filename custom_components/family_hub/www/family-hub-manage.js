@@ -282,6 +282,22 @@
           ${record.rotation_days ? "checked" : ""}>Rotate between selected members</label>`,
         field("rotation_days", "Days per rotation", record.rotation_days || 7, "number"),
         field("rotation_start", "Rotation start", record.rotation_start || this.todayKey(), "date"),
+        options("schedule_mode", "Schedule", ["household","always","custom","monthly","dates","custody"],
+          record.schedule?.mode || "household"),
+        field("schedule_anchor", "Custom schedule: active week", record.schedule?.anchor || this.todayKey(), "date"),
+        field("schedule_weeks", "Custom schedule: repeat every X weeks", record.schedule?.weeks || 1, "number"),
+        pick("schedule_weekdays", "Custom schedule: active days",
+          ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map((name,i)=>({id:String(i),name})),
+          (record.schedule?.weekdays || [0,1,2,3,4,5,6]).map(String)),
+        field("schedule_month_day", "Monthly schedule: day of month", record.schedule?.day_of_month || 1, "number"),
+        textarea("schedule_dates", "Specific dates (YYYY-MM-DD, one per line)", (record.schedule?.dates || []).join("\n")),
+        `<label>Custody schedule<select name="schedule_custody">
+          <option value="">Select a household</option>
+          ${(this.data?.rotations || []).flatMap(rotation => rotation.households.map(household => {
+            const value = JSON.stringify([rotation.id, household]);
+            const selected = rotation.id === record.schedule?.rotation_id && household === record.schedule?.household;
+            return `<option value="${esc(value)}" ${selected ? "selected" : ""}>${esc(household)} · ${esc(rotation.starts_on)}</option>`;
+          })).join("")}</select></label>`,
       ].join("");
       if (collection === "rewards") return [
         field("title", "Reward", record.title, "text", true),
@@ -357,14 +373,26 @@
         name:value("name").trim(), role:value("role"),
         color:value("color"), ha_user_id:value("ha_user_id").trim() || null,
       };
-      if (collection === "chores") return {
+      if (collection === "chores") {
+        const mode = value("schedule_mode") || "household";
+        const schedule = {mode};
+        if (mode === "custom") Object.assign(schedule, {anchor:value("schedule_anchor"),
+          weeks:Number(value("schedule_weeks")), weekdays:selected("schedule_weekdays").map(Number)});
+        if (mode === "monthly") schedule.day_of_month = Number(value("schedule_month_day"));
+        if (mode === "dates") schedule.dates = value("schedule_dates").split(/\s+/).filter(Boolean);
+        if (mode === "custody") {
+          if (!value("schedule_custody")) throw new Error("Select a custody household");
+          [schedule.rotation_id,schedule.household] = JSON.parse(value("schedule_custody"));
+        }
+        return {
         title:value("title").trim(), points:Number(value("points")),
         recurrence:value("recurrence"), description:value("description"),
         assignee_ids:selected("assignee_ids"),
         approval_required:checked("approval_required"),
         rotation_days:checked("rotating") ? Number(value("rotation_days")) : null,
         rotation_start:checked("rotating") ? value("rotation_start") : null,
-      };
+        schedule,
+      }; }
       if (collection === "rewards") return {
         title:value("title").trim(), cost:Number(value("cost")),
         description:value("description"),
