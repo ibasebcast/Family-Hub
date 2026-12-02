@@ -176,6 +176,7 @@ COMMANDS = {
         vol.Optional("description", default=""): str,
         vol.Optional("rotation_days"): vol.All(int, vol.Range(min=1, max=365)),
         vol.Optional("rotation_start"): str,
+        vol.Optional("schedule"): dict,
     }),
     "add_reward": (add_reward, {
         vol.Required("title"): str,
