@@ -5,6 +5,9 @@ intervals are retained so skipped days do not advance rotation counters.
 """
 from copy import deepcopy
 from datetime import date, timedelta
+import json
+
+from .custody import household_for_day
 
 from .schedules import period_key
 
@@ -102,17 +105,80 @@ def change_chore_schedule(data, *, action, day, anchor=None, weeks=None,
     return result
 
 
-def _active_elapsed(data, anchor, day):
+def validate_chore_schedule(schedule, data=None):
+    """Validate independent schedules without changing legacy chore records."""
+    if schedule is None:
+        return
+    if not isinstance(schedule, dict):
+        raise ValueError("Chore schedule must be an object")
+    mode = schedule.get("mode", "household")
+    if mode not in ("household", "always", "custom", "monthly", "dates", "custody"):
+        raise ValueError("Invalid chore schedule mode")
+    if mode == "custom":
+        _day(schedule["anchor"])
+        weeks = schedule.get("weeks", 1)
+        weekdays = schedule.get("weekdays", list(range(7)))
+        if type(weeks) is not int or not 1 <= weeks <= 52:
+            raise ValueError("Invalid chore week interval")
+        if not isinstance(weekdays, list) or not weekdays or any(
+            type(d) is not int or not 0 <= d <= 6 for d in weekdays
+        ):
+            raise ValueError("Select valid chore weekdays")
+    elif mode == "monthly":
+        n = schedule.get("day_of_month")
+        if type(n) is not int or not 1 <= n <= 31:
+            raise ValueError("Choose a day of the month from 1 to 31")
+    elif mode == "dates":
+        dates = schedule.get("dates")
+        if not isinstance(dates, list) or not dates:
+            raise ValueError("Choose at least one chore date")
+        for value in dates:
+            _day(value)
+    elif mode == "custody" and data is not None:
+        rotation = next((r for r in data.get("rotations", [])
+                         if r["id"] == schedule.get("rotation_id")), None)
+        if rotation is None or schedule.get("household") not in rotation["households"]:
+            raise ValueError("Select an existing household rotation and label")
+
+
+def is_chore_due(data, chore, day):
+    """Apply the global pause and then the chore's selected calendar."""
+    day = _day(day)
+    status = schedule_status(data, day)
+    if status in ("paused", "skipped"):
+        return False
+    schedule = chore.get("schedule") or {}
+    mode = schedule.get("mode", "household")
+    if mode == "household":
+        return status == "active"
+    if mode == "always":
+        return True
+    if mode == "custom":
+        weeks = (_monday(day) - _monday(_day(schedule["anchor"]))).days // 7
+        return (weeks % schedule.get("weeks", 1) == 0
+                and day.weekday() in schedule.get("weekdays", list(range(7))))
+    if mode == "monthly":
+        return day.day == schedule["day_of_month"]
+    if mode == "dates":
+        return day.isoformat() in schedule["dates"]
+    if mode == "custody":
+        rotation = next((r for r in data.get("rotations", [])
+                         if r["id"] == schedule.get("rotation_id")), None)
+        return bool(rotation and household_for_day(rotation, day) == schedule.get("household"))
+    return False
+
+
+def _active_elapsed(data, anchor, day, chore):
     """Count active days from anchor, supporting dates before the anchor.
 
     Legacy households without schedule changes retain ordinary elapsed days.
     """
-    if not _schedule(data):
+    if not _schedule(data) and (chore.get("schedule") or {}).get("mode", "household") in ("household", "always"):
         return (day - anchor).days
     start, end = sorted((anchor, day))
     count = 0
     while start < end:
-        count += schedule_status(data, start) == "active"
+        count += is_chore_due(data, chore, start)
         start += ONE_DAY
     return count if day >= anchor else -count
 
@@ -128,10 +194,10 @@ def _rotation_offsets(chores):
     for chore in chores:
         if chore.get("rotation_days") and chore.get("rotation_start") and chore["assignee_ids"]:
             key = (tuple(chore["assignee_ids"]), chore["rotation_start"],
-                   chore["rotation_days"])
+                   chore["rotation_days"], json.dumps(chore.get("schedule") or {}, sort_keys=True))
             groups.setdefault(key, []).append(chore)
     offsets = {}
-    for (members, _, _), group in groups.items():
+    for (members, _, _, _), group in groups.items():
         loads = [0] * len(members)
         counts = [0] * len(members)
         for chore in sorted(group, key=lambda c: (-c.get("points", 0), c["id"])):
@@ -149,7 +215,7 @@ def due_assignments(data, day):
     for the period, even when an administrator edits the schedule later.
     """
     day = _day(day)
-    if schedule_status(data, day) != "active":
+    if schedule_status(data, day) in ("paused", "skipped"):
         return {}
     chores = data.get("chores", [])
     offsets = _rotation_offsets(chores)
@@ -157,17 +223,20 @@ def due_assignments(data, day):
     due = {}
     for chore in chores:
         ids = chore.get("assignee_ids", [])
-        if not ids:
+        if not ids or not is_chore_due(data, chore, day):
             continue
         if chore["id"] in offsets:
             anchor = _day(chore["rotation_start"])
-            if anchor not in elapsed:
-                elapsed[anchor] = _active_elapsed(data, anchor, day)
-            index = (elapsed[anchor] // chore["rotation_days"] + offsets[chore["id"]]) % len(ids)
+            cache_key = (anchor, json.dumps(chore.get("schedule") or {}, sort_keys=True))
+            if cache_key not in elapsed:
+                elapsed[cache_key] = _active_elapsed(data, anchor, day, chore)
+            index = (elapsed[cache_key] // chore["rotation_days"] + offsets[chore["id"]]) % len(ids)
             period = period_key(chore.get("recurrence", "daily"), day)
             claimed = next((c for c in data.get("completions", [])
                             if c["chore_id"] == chore["id"] and c["period"] == period
                             and c["status"] not in ("rejected", "undone")), None)
+            if claimed and claimed["member_id"] not in ids:
+                continue
             ids = [claimed["member_id"] if claimed else ids[index]]
         due[chore["id"]] = ids
     return due
