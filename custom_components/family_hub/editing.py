@@ -188,6 +188,11 @@ def edit_record(data, *, collection, record_id, changes):
             or any(not isinstance(home, str) or not home.strip() for home in homes)
         ):
             raise ValueError("At least two named households are required")
+        for chore in data.get("chores", []):
+            schedule = chore.get("schedule") or {}
+            if (schedule.get("mode") == "custody" and schedule.get("rotation_id") == record_id
+                    and schedule.get("household") not in homes):
+                raise ValueError("A chore uses this household label; update that chore first")
 
     record.update({
         key: candidate[key] for key in changes
@@ -220,6 +225,11 @@ def delete_record(data, *, collection, record_id):
             if any(record_id in r.get("member_ids", []) for r in result.get(section, [])):
                 raise ValueError(f"Member has assigned {section}")
 
+    if collection == "rotations" and any(
+        (chore.get("schedule") or {}).get("rotation_id") == record_id
+        for chore in result.get("chores", [])
+    ):
+        raise ValueError("A chore uses this household rotation; update that chore first")
     if collection == "chores" and any(
         completion["chore_id"] == record_id
         for completion in result.get("completions", [])
