@@ -43,6 +43,7 @@ COMMANDS = {
         vol.Optional("weeks"): vol.All(int, vol.Range(min=1, max=52)),
         vol.Optional("weekdays"): [int],
         vol.Optional("until"): str,
+        vol.Optional("week_of"): str,
     }),
     # Inventory and recipes are administrator-managed. Linked members cannot
     # enumerate pantry contents or modify a shared grocery budget.
