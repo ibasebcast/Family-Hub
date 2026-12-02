@@ -22,6 +22,8 @@ from .calendar_adapter import collect_calendar_events
 from .permissions import can_act_as_member, linked_member
 from .reward_requests import review_redemption
 from .custody import add_rotation, rotation_schedule
+from .chore_schedule import (change_chore_schedule, due_assignments,
+                             schedule_preview, schedule_summary)
 from .dashboard_templates import templates_for_members
 from .dashboard_manager import async_ensure_dashboards_safely
 from .storage import empty_household
@@ -35,6 +37,14 @@ from .recipes import (
 from .recipe_sources import search_recipes, lookup_recipe, browse_recipes_by_protein
 
 COMMANDS = {
+    "change_chore_schedule": (change_chore_schedule, {
+        vol.Required("action"): vol.In(["configure", "pause", "resume", "skip", "forward", "backward"]),
+        vol.Optional("anchor"): str,
+        vol.Optional("weeks"): vol.All(int, vol.Range(min=1, max=52)),
+        vol.Optional("weekdays"): [int],
+        vol.Optional("until"): str,
+        vol.Optional("week_of"): str,
+    }),
     # Inventory and recipes are administrator-managed. Linked members cannot
     # enumerate pantry contents or modify a shared grocery budget.
     "set_pantry_item": (set_pantry_item, {
@@ -173,6 +183,7 @@ COMMANDS = {
         vol.Optional("description", default=""): str,
         vol.Optional("rotation_days"): vol.All(int, vol.Range(min=1, max=365)),
         vol.Optional("rotation_start"): str,
+        vol.Optional("schedule"): dict,
     }),
     "add_reward": (add_reward, {
         vol.Required("title"): str,
@@ -297,11 +308,22 @@ async def websocket_state(hass, connection, msg):
     """Return the household state, filtered to a linked child's own records."""
     try:
         data = await _store(hass).snapshot()
+        from homeassistant.util import dt as dt_util
+        today = dt_util.now().date()
+        due = due_assignments(data, today)
+        summary = schedule_summary(data, today)
         if connection.user.is_admin:
+            data["due_chores"] = due
+            data["chore_schedule_summary"] = summary
+            data["chore_schedule_preview"] = schedule_preview(data, today)
             connection.send_result(msg["id"], data)
             return
         if _is_display_account(data, connection.user):
-            connection.send_result(msg["id"], _display_state(data))
+            state = _display_state(data)
+            state["due_chores"] = due
+            state["chore_schedule_summary"] = {"status": summary["status"], "today": summary["today"]}
+            state["presence"] = data.get("presence", {})
+            connection.send_result(msg["id"], state)
             return
         member = next((m for m in data["members"]
                        if m.get("ha_user_id") == connection.user.id), None)
@@ -310,6 +332,9 @@ async def websocket_state(hass, connection, msg):
             return
         # Do not expose other members' points or private records.
         allowed = member["id"]
+        data["due_chores"] = {key: [allowed] for key, ids in due.items() if allowed in ids}
+        data["chore_schedule_summary"] = {"status": summary["status"], "today": summary["today"]}
+        data.pop("chore_schedule", None)
         data["members"] = [member]
         data["chores"] = [c for c in data["chores"] if allowed in c["assignee_ids"]]
         data["completions"] = [c for c in data["completions"] if c["member_id"] == allowed]
@@ -321,7 +346,7 @@ async def websocket_state(hass, connection, msg):
         ]
         data["redemptions"] = [r for r in data.get("redemptions", []) if r["member_id"] == allowed]
         data["room_entities"] = {allowed: data.get("room_entities", {}).get(allowed, [])}
-        data["presence"] = {allowed: data.get("presence", {}).get(allowed, False)}
+        data["presence"] = {allowed: data.get("presence", {}).get(allowed, True)}
         data["calendar_entities"] = []
         # Private administrator settings include display-account IDs and
         # must not be disclosed to ordinary linked members.
@@ -561,7 +586,7 @@ def register_api(hass):
                         if not can_act_as_member(snapshot, connection.user, kwargs.get("member_id")):
                             if not connection.user.is_admin:
                                 raise ValueError("Not authorized for this household member")
-                        if name == "claim_chore":
+                        if name in ("claim_chore", "change_chore_schedule"):
                             from homeassistant.util import dt as dt_util
                             kwargs["day"] = dt_util.now().date()
                         if name == "complete_routine_step" and not connection.user.is_admin:

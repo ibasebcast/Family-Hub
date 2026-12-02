@@ -281,6 +281,22 @@
           ${record.rotation_days ? "checked" : ""}>Rotate between selected members</label>`,
         field("rotation_days", "Days per rotation", record.rotation_days || 7, "number"),
         field("rotation_start", "Rotation start", record.rotation_start || this.todayKey(), "date"),
+        options("schedule_mode", "Schedule", ["household","always","custom","monthly","dates","custody"],
+          record.schedule?.mode || "household"),
+        field("schedule_anchor", "Custom schedule: active week", record.schedule?.anchor || this.todayKey(), "date"),
+        field("schedule_weeks", "Custom schedule: repeat every X weeks", record.schedule?.weeks || 1, "number"),
+        pick("schedule_weekdays", "Custom schedule: active days",
+          ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map((name,i)=>({id:String(i),name})),
+          (record.schedule?.weekdays || [0,1,2,3,4,5,6]).map(String)),
+        field("schedule_month_day", "Monthly schedule: day of month", record.schedule?.day_of_month || 1, "number"),
+        textarea("schedule_dates", "Specific dates (YYYY-MM-DD, one per line)", (record.schedule?.dates || []).join("\n")),
+        `<label>Custody schedule<select name="schedule_custody">
+          <option value="">Select a household</option>
+          ${(this.data?.rotations || []).flatMap(rotation => rotation.households.map(household => {
+            const value = JSON.stringify([rotation.id, household]);
+            const selected = rotation.id === record.schedule?.rotation_id && household === record.schedule?.household;
+            return `<option value="${esc(value)}" ${selected ? "selected" : ""}>${esc(household)} · ${esc(rotation.starts_on)}</option>`;
+          })).join("")}</select></label>`,
       ].join("");
       if (collection === "rewards") return [
         field("title", "Reward", record.title, "text", true),
@@ -357,14 +373,26 @@
         name:value("name").trim(), role:value("role"),
         color:value("color"), ha_user_id:value("ha_user_id").trim() || null,
       };
-      if (collection === "chores") return {
+      if (collection === "chores") {
+        const mode = value("schedule_mode") || "household";
+        const schedule = {mode};
+        if (mode === "custom") Object.assign(schedule, {anchor:value("schedule_anchor"),
+          weeks:Number(value("schedule_weeks")), weekdays:selected("schedule_weekdays").map(Number)});
+        if (mode === "monthly") schedule.day_of_month = Number(value("schedule_month_day"));
+        if (mode === "dates") schedule.dates = value("schedule_dates").split(/\s+/).filter(Boolean);
+        if (mode === "custody") {
+          if (!value("schedule_custody")) throw new Error("Select a custody household");
+          [schedule.rotation_id,schedule.household] = JSON.parse(value("schedule_custody"));
+        }
+        return {
         title:value("title").trim(), points:Number(value("points")),
         recurrence:value("recurrence"), description:value("description"),
         assignee_ids:selected("assignee_ids"),
         approval_required:checked("approval_required"),
         rotation_days:checked("rotating") ? Number(value("rotation_days")) : null,
         rotation_start:checked("rotating") ? value("rotation_start") : null,
-      };
+        schedule,
+      }; }
       if (collection === "rewards") return {
         title:value("title").trim(), cost:Number(value("cost")),
         description:value("description"),
@@ -527,6 +555,47 @@
             Add ${this.tab === "members" ? "member" : this.tab === "chores" ? "chore" : "reward"}
           </button></div>
         </form></section>` : "";
+      const choreSchedule = data.chore_schedule_summary || {};
+      const preview = data.chore_schedule_preview || [];
+      const weekIndex = Math.min(this.choreWeekIndex || 0, Math.max(0, Math.ceil(preview.length / 7) - 1));
+      const schedulePanel = `<section class="editor">
+        <h3>Chore schedule</h3>
+        <p class="hint">Current status: <strong>${esc(choreSchedule.status || "active")}</strong>.
+          Pause, skip or shift without changing existing points or completion history.</p>
+        <p class="hint">Next household chore day: <strong>${esc(choreSchedule.next_active || "Not scheduled")}</strong></p>
+        <form id="chore-schedule-form" class="fields">
+          <label>First active week<input type="date" name="anchor" required
+            value="${esc(choreSchedule.anchor === "1970-01-05" ? this.todayKey() : choreSchedule.anchor || this.todayKey())}"></label>
+          <label>Repeat every (weeks)<input type="number" name="weeks" min="1" max="52" required
+            value="${choreSchedule.weeks || 1}"></label>
+          <div class="wide"><strong>Active weekdays</strong>
+            ${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map((label, i) =>
+              `<label class="check"><input type="checkbox" name="weekday" value="${i}"
+                ${(choreSchedule.weekdays || [0,1,2,3,4,5,6]).includes(i) ? "checked" : ""}>
+                ${label}</label>`).join("")}
+          </div>
+          <div class="form-actions wide"><button type="submit" class="primary">Save schedule</button></div>
+        </form>
+        <label>Resume date (optional)<input type="date" id="chore-resume-date" value="${esc(choreSchedule.resume_on || "")}"></label>
+        <div class="form-actions">
+          <button type="button" data-schedule-action="pause" ${choreSchedule.paused ? "disabled" : ""}>Pause chores</button>
+          <button type="button" data-schedule-action="resume" ${!choreSchedule.paused ? "disabled" : ""}>Resume chores</button>
+          <button type="button" data-schedule-action="skip">Skip ${weekIndex === 0 ? "this" : "selected"} week</button>
+          <button type="button" data-schedule-action="backward">Shift back 1 week</button>
+          <button type="button" data-schedule-action="forward">Shift forward 1 week</button>
+        </div>
+        <p class="hint">Skip affects only this week. Shift changes the future recurring schedule.</p>
+        <div class="section-heading"><h3>Weekly preview</h3>
+          <button type="button" id="chore-week-prev" ${weekIndex === 0 ? "disabled" : ""}>Previous</button>
+          <button type="button" id="chore-week-next" ${(weekIndex + 1) * 7 >= preview.length ? "disabled" : ""}>Next</button>
+        </div>
+        ${preview.slice(weekIndex * 7, weekIndex * 7 + 7).map(day => `<div class="record">
+          <strong>${esc(day.day)} · ${esc(day.status)}</strong>
+          ${Object.entries(day.assignments).map(([id, ids]) =>
+            `<div>${esc(chores.find(chore => chore.id === id)?.title || "Chore")}:
+              ${esc(ids.map(memberId => names.get(memberId) || "Member").join(", "))}</div>`).join("")}
+        </div>`).join("")}
+      </section>`;
       const content = this.tab === "rooms" ? this.roomEditor(members)
         : this.tab === "dashboards" ? this.dashboardsEditor()
         : this.tab === "settings" ? `<section class="editor">
@@ -545,7 +614,7 @@
             <div class="form-actions wide"><button type="submit" class="primary">Save settings</button></div>
           </form>
         </section>`
-        : `${records}${editor}${create}`;
+        : `${this.tab === "chores" ? schedulePanel : ""}${records}${editor}${create}`;
 
       this.shadowRoot.innerHTML = `<style>
         :host{display:block;color:var(--primary-text-color)}
@@ -679,6 +748,35 @@
         event.preventDefault();
         this.saveEditor(this.editing.collection, this.editing.recordId, editorForm);
       };
+      const scheduleForm = root.querySelector("#chore-schedule-form");
+      if (scheduleForm) {
+        scheduleForm.onsubmit = event => {
+          event.preventDefault();
+          const fields = new FormData(scheduleForm);
+          this.command("change_chore_schedule", {
+            action:"configure", anchor:fields.get("anchor"), weeks:Number(fields.get("weeks")),
+            weekdays:fields.getAll("weekday").map(Number)
+          });
+        };
+        root.querySelectorAll("[data-schedule-action]").forEach(button => {
+          button.onclick = () => {
+            const action = button.dataset.scheduleAction;
+            if (["skip","forward","backward"].includes(action) &&
+                !window.confirm("Change the future chore schedule?")) return;
+            const until = root.querySelector("#chore-resume-date").value;
+            const week_of = preview[weekIndex * 7]?.day;
+            this.command("change_chore_schedule", {action,
+              ...(action === "pause" && until ? {until} : {}),
+              ...(action === "skip" && week_of ? {week_of} : {})});
+          };
+        });
+        root.querySelector("#chore-week-prev").onclick = () => {
+          this.choreWeekIndex = Math.max(0, weekIndex - 1); this.render();
+        };
+        root.querySelector("#chore-week-next").onclick = () => {
+          this.choreWeekIndex = weekIndex + 1; this.render();
+        };
+      }
       const cancel = root.querySelector("#cancel-edit");
       if (cancel) cancel.onclick = () => {
         this.editing = null; this.error = ""; this.render();

@@ -3,6 +3,7 @@
 from copy import deepcopy
 from .const import STORAGE_VERSION
 from .migrations import migrate_household
+from .chore_schedule import validate_chore_schedule
 
 LIST_SECTIONS = (
     "members", "chores", "completions", "rewards", "transactions",
@@ -44,6 +45,10 @@ def validate_backup(payload):
         identifiers = [item["id"] for item in data[section]]
         if len(identifiers) != len(set(identifiers)):
             raise ValueError(f"Duplicate record ID in {section}")
+    if "chore_schedule" in data and not isinstance(data["chore_schedule"], dict):
+        raise ValueError("Chore schedule must be an object")
+    for chore in data["chores"]:
+        validate_chore_schedule(chore.get("schedule"), data)
     members = {m["id"] for m in data["members"]}
     chores = {c["id"] for c in data["chores"]}
     rewards = {r["id"] for r in data["rewards"]}
