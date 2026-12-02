@@ -317,7 +317,7 @@ class FamilyHubOverviewCard extends FamilyHubBase {
   }
 
   connectedCallback() {
-    if (!this.tick) this.tick = setInterval(() => this.render(), 60000);
+    if (!this.tick) this.tick = setInterval(() => this.refresh(), 60000);
   }
 
   disconnectedCallback() {
@@ -446,7 +446,9 @@ class FamilyHubOverviewCard extends FamilyHubBase {
       if (!chore.title) continue;
       const ids = chore.assignee_ids || [];
       let assignees = ids;
-      if (chore.rotation_days && chore.rotation_start && ids.length) {
+      if (data.due_chores) {
+        assignees = data.due_chores[chore.id] || [];
+      } else if (chore.rotation_days && chore.rotation_start && ids.length) {
         const index = Math.floor((utcDay(today)-utcDay(chore.rotation_start))/
           chore.rotation_days);
         const normalized = ((index % ids.length)+ids.length)%ids.length;
@@ -774,6 +776,15 @@ class FamilyHubOverviewCard extends FamilyHubBase {
 
 /** Member card: chores and rewards for a configured member. */
 class FamilyHubMemberCard extends FamilyHubBase {
+  connectedCallback() {
+    if (!this.scheduleTick) this.scheduleTick = setInterval(() => this.refresh(), 60000);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this.scheduleTick);
+    this.scheduleTick = null;
+  }
+
   render() {
     if (!this.shadowRoot) return;
     if (!this.data) {
@@ -789,7 +800,9 @@ class FamilyHubMemberCard extends FamilyHubBase {
         '<h2>Family member</h2><p class="notice">This member is not available to your account or is not configured.</p>');
       return;
     }
-    const chores = (data.chores || []).filter(chore => chore.assignee_ids.includes(member.id));
+    const chores = (data.chores || []).filter(chore => data.due_chores
+      ? (data.due_chores[chore.id] || []).includes(member.id)
+      : chore.assignee_ids.includes(member.id));
     const today = new Date();
     const dateKey = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"),
       String(d.getDate()).padStart(2,"0")].join("-");
@@ -799,6 +812,7 @@ class FamilyHubMemberCard extends FamilyHubBase {
     // turn it is. Display and claim requests use the local calendar day.
     const utcDay = key => Math.floor(Date.parse(key + "T00:00:00Z") / 86400000);
     const away = data.presence?.[member.id] === false;
+    const scheduleStatus = data.chore_schedule_summary?.status;
     let doneCount = 0;
     const rows = chores.map(chore => {
       const rotating = Boolean(chore.rotation_days && chore.rotation_start);
@@ -810,7 +824,7 @@ class FamilyHubMemberCard extends FamilyHubBase {
         ? chore.assignee_ids[((dayIndex % chore.assignee_ids.length)
           + chore.assignee_ids.length) % chore.assignee_ids.length]
         : null;
-      const inactive = rotating && owner !== member.id;
+      const inactive = !data.due_chores && rotating && owner !== member.id;
       const period = chore.recurrence === "once" ? "once" :
         chore.recurrence === "weekly" ? dateKey(monday) : dateKey(today);
       const claimed = (data.completions || []).find(c => c.chore_id === chore.id &&
@@ -840,7 +854,7 @@ class FamilyHubMemberCard extends FamilyHubBase {
     this.shadowRoot.innerHTML = this.shell(`
       <div class="hero"><div><span class="eyebrow">${escapeHtml(dateLabel)}</span>
         <h2>${escapeHtml(member.name)}'s day</h2>
-        <small>${away ? "Away · chores paused" : "Ready for today's tasks"}</small>
+        <small>${away ? "Away · chores paused" : scheduleStatus && scheduleStatus !== "active" ? "No scheduled chores today" : "Ready for today's tasks"}</small>
       </div><span class="date">${away ? "Away" : "Home"}</span></div>
       <div class="metrics">
         <div class="metric"><b>${total}</b><small>${escapeHtml(data.settings?.currency_name || "Points")}</small></div>
