@@ -247,3 +247,34 @@ previously customized dashboards, rollback on failures and privacy boundaries.
 Automated tests do **not** replace an end-to-end smoke test in a running Home
 Assistant instance. No stable release is planned until that verification is
 complete.
+
+### Chore scheduling and balanced rotations
+
+Open **Family Hub Management > Chores** to choose the household's active
+week, interval in weeks, and active weekdays. An interval of 2 is useful
+for alternating-week households. Existing chores inherit the schedule unless
+you select an independent calendar in their editor.
+
+- **Pause chores** stops all chore claims immediately. A resume date is optional.
+- **Resume chores** ends the manual pause. Existing off weeks and skip exceptions remain.
+- **Skip this/selected week** suppresses that week without moving future active weeks.
+- **Shift forward/back 1 week** moves the recurring household schedule's next active week.
+- The four-week preview shows which members are assigned each day. The navigation
+  controls change only the preview, not the schedule.
+
+Individual chores can inherit the household calendar, remain available during
+off weeks, use a custom weekly interval or weekdays, occur monthly on a selected
+date (months without that day are skipped), use specific dates, or follow an
+existing custody rotation and household label. Global pause and skip apply
+to all calendars. A manual away status still prevents that member claiming
+chores; it does not automatically reassign them.
+
+Rotating chores with the same start date, rotation length, and schedule are
+balanced by eligibility and point value, with a stable tie-break. Distinct
+rotation clocks remain independent. Off days do not advance a chore's rotation.
+Previously claimed rotating occurrences remain credited to their original owner.
+Existing stored chores, point balances, and completion records are preserved.
+
+The Home Assistant backend is authoritative for daily assignments and rejects
+claims outside an active schedule; family, wall and member cards use the same
+assignments, and refresh periodically.
