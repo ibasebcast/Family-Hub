@@ -854,7 +854,7 @@ class FamilyHubMemberCard extends FamilyHubBase {
     this.shadowRoot.innerHTML = this.shell(`
       <div class="hero"><div><span class="eyebrow">${escapeHtml(dateLabel)}</span>
         <h2>${escapeHtml(member.name)}'s day</h2>
-        <small>${away ? "Away · chores paused" : scheduleStatus && scheduleStatus !== "active" ? "No scheduled chores today" : "Ready for today's tasks"}</small>
+        <small>${away ? "Away · chores paused" : scheduleStatus && scheduleStatus !== "active" && !chores.length ? "No scheduled chores today" : "Ready for today's tasks"}</small>
       </div><span class="date">${away ? "Away" : "Home"}</span></div>
       <div class="metrics">
         <div class="metric"><b>${total}</b><small>${escapeHtml(data.settings?.currency_name || "Points")}</small></div>
