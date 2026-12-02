@@ -9,12 +9,13 @@ from copy import deepcopy
 from datetime import date, datetime
 
 from .models import Chore, Member, Reward, new_id
+from .chore_schedule import validate_chore_schedule
 
 FIELDS = {
     "members": {"name", "color", "role", "ha_user_id"},
     "chores": {
         "title", "description", "points", "recurrence", "approval_required",
-        "assignee_ids", "rotation_days", "rotation_start",
+        "assignee_ids", "rotation_days", "rotation_start", "schedule",
     },
     "rewards": {"title", "description", "cost"},
     "shopping": {"title", "quantity", "category", "checked"},
@@ -89,6 +90,7 @@ def edit_record(data, *, collection, record_id, changes):
         _member_ids(data, candidate["assignee_ids"], required=True)
         if not isinstance(candidate.get("approval_required", False), bool):
             raise ValueError("Approval setting must be a boolean")
+        validate_chore_schedule(candidate.get("schedule"), data)
         Chore(
             candidate["title"], candidate["assignee_ids"],
             candidate.get("points", 0),
