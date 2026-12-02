@@ -44,13 +44,13 @@ def schedule_status(data, day):
             return interval["kind"]
     rule = _rule(data, day)
     weeks = (_monday(day) - _monday(_day(rule["anchor"]))).days // 7
-    if weeks % rule["weeks"] or day.weekday() not in rule["weekdays"]:
+    if weeks < 0 or weeks % rule["weeks"] or day.weekday() not in rule["weekdays"]:
         return "off"
     return "active"
 
 
 def change_chore_schedule(data, *, action, day, anchor=None, weeks=None,
-                          weekdays=None, until=None):
+                          weekdays=None, until=None, week_of=None):
     """Admin controls; all changes preserve previously recorded history.
 
     Resume closes a pause, skip is a one-week exception, and shift changes
@@ -75,8 +75,16 @@ def change_chore_schedule(data, *, action, day, anchor=None, weeks=None,
             rule.update(anchor=_monday(_day(anchor)).isoformat(), weeks=weeks,
                         weekdays=sorted(set(weekdays)))
         else:
+            # Move the next scheduled week, not an old historical anchor.
+            # This also lets a weekly schedule slide by one week.
+            anchor_day = _monday(_day(rule["anchor"]))
+            current_week = _monday(day)
+            elapsed_weeks = max(0, (current_week - anchor_day).days // 7)
+            next_week = anchor_day + timedelta(
+                weeks=((elapsed_weeks + rule["weeks"] - 1) // rule["weeks"]) * rule["weeks"]
+            )
             offset = 7 if action == "forward" else -7
-            rule["anchor"] = (_day(rule["anchor"]) + timedelta(days=offset)).isoformat()
+            rule["anchor"] = (next_week + timedelta(days=offset)).isoformat()
         rule["effective"] = today
         rules[:] = [r for r in rules if r["effective"] != today]
         rules.append(rule)
@@ -96,10 +104,14 @@ def change_chore_schedule(data, *, action, day, anchor=None, weeks=None,
             ):
                 p["end"] = today
     elif action == "skip":
-        end = (_monday(day) + timedelta(days=7)).isoformat()
-        if not any(p["kind"] == "skipped" and p["start"] == today and
+        week = _monday(_day(week_of)) if week_of else _monday(day)
+        if week < _monday(day):
+            raise ValueError("Cannot skip a past week")
+        start = max(day, week).isoformat()
+        end = (week + timedelta(days=7)).isoformat()
+        if not any(p["kind"] == "skipped" and p["start"] == start and
                    p["end"] == end for p in pauses):
-            pauses.append({"kind": "skipped", "start": today, "end": end})
+            pauses.append({"kind": "skipped", "start": start, "end": end})
     else:
         raise ValueError("Unknown chore schedule action")
     return result
@@ -115,6 +127,8 @@ def validate_chore_schedule(schedule, data=None):
     if mode not in ("household", "always", "custom", "monthly", "dates", "custody"):
         raise ValueError("Invalid chore schedule mode")
     if mode == "custom":
+        if not isinstance(schedule.get("anchor"), str):
+            raise ValueError("Choose a custom schedule start date")
         _day(schedule["anchor"])
         weeks = schedule.get("weeks", 1)
         weekdays = schedule.get("weekdays", list(range(7)))
@@ -155,7 +169,7 @@ def is_chore_due(data, chore, day):
         return True
     if mode == "custom":
         weeks = (_monday(day) - _monday(_day(schedule["anchor"]))).days // 7
-        return (weeks % schedule.get("weeks", 1) == 0
+        return (weeks >= 0 and weeks % schedule.get("weeks", 1) == 0
                 and day.weekday() in schedule.get("weekdays", list(range(7))))
     if mode == "monthly":
         return day.day == schedule["day_of_month"]
@@ -183,28 +197,41 @@ def _active_elapsed(data, anchor, day, chore):
     return count if day >= anchor else -count
 
 
-def _rotation_offsets(chores):
-    """Balance equivalent rotations by total points, then chore count.
+def _schedule_key(chore):
+    """Treat existing chores and explicitly inherited schedules identically."""
+    schedule = chore.get("schedule") or {}
+    if schedule.get("mode", "household") == "household":
+        return "household"
+    return json.dumps(schedule, sort_keys=True)
 
-    Stable IDs break ties. Chores with identical member sets, anchors and
-    rotation lengths share a cohort, so each starts at a different offset
-    when possible and retains that offset across successive blocks.
+
+def _rotation_offsets(chores):
+    """Spread chores with the same rotation clock across eligible members.
+
+    Assign restrictive chores first, then heavier chores, and choose the
+    least-loaded eligible member. Stable IDs and the configured member order
+    break ties. Different rotation lengths keep independent clocks.
     """
     groups = {}
     for chore in chores:
         if chore.get("rotation_days") and chore.get("rotation_start") and chore["assignee_ids"]:
-            key = (tuple(chore["assignee_ids"]), chore["rotation_start"],
-                   chore["rotation_days"], json.dumps(chore.get("schedule") or {}, sort_keys=True))
+            key = (chore["rotation_start"], chore["rotation_days"], _schedule_key(chore))
             groups.setdefault(key, []).append(chore)
     offsets = {}
-    for (members, _, _, _), group in groups.items():
-        loads = [0] * len(members)
-        counts = [0] * len(members)
-        for chore in sorted(group, key=lambda c: (-c.get("points", 0), c["id"])):
-            index = min(range(len(members)), key=lambda i: (loads[i], counts[i], i))
+    for group in groups.values():
+        loads = {}
+        counts = {}
+        for chore in sorted(group, key=lambda c: (
+            len(c["assignee_ids"]), -c.get("points", 0), c["id"]
+        )):
+            members = chore["assignee_ids"]
+            index = min(range(len(members)), key=lambda i: (
+                loads.get(members[i], 0), counts.get(members[i], 0), i
+            ))
+            member = members[index]
             offsets[chore["id"]] = index
-            loads[index] += max(1, chore.get("points", 0))
-            counts[index] += 1
+            loads[member] = loads.get(member, 0) + max(1, chore.get("points", 0))
+            counts[member] = counts.get(member, 0) + 1
     return offsets
 
 
@@ -227,7 +254,7 @@ def due_assignments(data, day):
             continue
         if chore["id"] in offsets:
             anchor = _day(chore["rotation_start"])
-            cache_key = (anchor, json.dumps(chore.get("schedule") or {}, sort_keys=True))
+            cache_key = (anchor, _schedule_key(chore))
             if cache_key not in elapsed:
                 elapsed[cache_key] = _active_elapsed(data, anchor, day, chore)
             index = (elapsed[cache_key] // chore["rotation_days"] + offsets[chore["id"]]) % len(ids)
@@ -254,8 +281,17 @@ def schedule_preview(data, day, days=28):
 
 def schedule_summary(data, day):
     day = _day(day)
+    pause = next((p for p in _schedule(data).get("pauses", [])
+                  if p["kind"] == "paused" and _day(p["start"]) <= day
+                  and (not p["end"] or day < _day(p["end"]))), None)
+    next_active = None
+    if pause is None or pause["end"]:
+        first = max(day, _day(pause["end"])) if pause else day
+        for i in range(371):
+            candidate = first + timedelta(days=i)
+            if schedule_status(data, candidate) == "active":
+                next_active = candidate.isoformat()
+                break
     return {**_rule(data, day), "status": schedule_status(data, day),
-            "today": day.isoformat(),
-            "paused": any(p["kind"] == "paused" and _day(p["start"]) <= day
-                          and (not p["end"] or day < _day(p["end"]))
-                          for p in _schedule(data).get("pauses", []))}
+            "today": day.isoformat(), "paused": pause is not None,
+            "resume_on": pause["end"] if pause else None, "next_active": next_active}
