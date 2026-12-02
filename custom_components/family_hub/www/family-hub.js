@@ -435,7 +435,8 @@ class FamilyHubOverviewCard extends FamilyHubBase {
 
   currentTasks() {
     const data = this.data || {};
-    const now = new Date();
+    const now = data.chore_schedule_summary?.today
+      ? familyDateFromKey(data.chore_schedule_summary.today) : new Date();
     const today = familyDayKey(now);
     const monday = new Date(now.getFullYear(),now.getMonth(),now.getDate(),12);
     monday.setDate(now.getDate()-(now.getDay()+6)%7);
@@ -803,7 +804,8 @@ class FamilyHubMemberCard extends FamilyHubBase {
     const chores = (data.chores || []).filter(chore => data.due_chores
       ? (data.due_chores[chore.id] || []).includes(member.id)
       : chore.assignee_ids.includes(member.id));
-    const today = new Date();
+    const today = data.chore_schedule_summary?.today
+      ? familyDateFromKey(data.chore_schedule_summary.today) : new Date();
     const dateKey = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"),
       String(d.getDate()).padStart(2,"0")].join("-");
     const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
