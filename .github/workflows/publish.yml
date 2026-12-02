@@ -1,0 +1,48 @@
+name: Publish Family Hub prerelease
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish.yml
+      - custom_components/family_hub/manifest.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Publish manifest version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(python -c 'import json; print(json.load(open("custom_components/family_hub/manifest.json"))["version"])')"
+          if ! gh release view "$version" >/dev/null 2>&1; then
+            args=()
+            if [[ "$version" == *-dev* || "$version" == *-beta* || "$version" == *-rc* ]]; then
+              args+=(--prerelease)
+            fi
+            gh release create "$version" --target "$GITHUB_SHA" --title "Family Hub $version" --generate-notes "${args[@]}"
+          fi
+      - name: Remove merged development branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch="feature/measurements-search-refresh-brand"
+          if git ls-remote --exit-code --heads origin "refs/heads/$branch" >/dev/null; then
+            git fetch origin "refs/heads/$branch:refs/remotes/origin/$branch"
+            if git merge-base --is-ancestor "refs/remotes/origin/$branch" HEAD; then
+              git push origin --delete "$branch"
+            else
+              echo "Not deleting branch: it contains unmerged commits."
+            fi
+          fi
