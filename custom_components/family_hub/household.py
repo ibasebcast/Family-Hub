@@ -10,7 +10,7 @@ from datetime import date
 from .ledger import balance, record_transaction, redeem
 from .models import Chore, Member, Reward, new_id, timestamp
 from .schedules import period_key
-from .chore_schedule import due_assignments, schedule_status
+from .chore_schedule import due_assignments, is_chore_due, validate_chore_schedule
 
 
 def _member(data, member_id):
@@ -33,12 +33,13 @@ def add_member(data, *, name, role="child", ha_user_id=None, color="#64748b"):
 
 def add_chore(data, *, title, assignee_ids, points=0, recurrence="daily",
               approval_required=False, description="", rotation_days=None,
-              rotation_start=None):
+              rotation_start=None, schedule=None):
     """Create a chore only when every assignee exists."""
     if len(assignee_ids) != len(set(assignee_ids)):
         raise ValueError("Duplicate assignees are not allowed")
     if any(_member(data, member_id) is None for member_id in assignee_ids):
         raise ValueError("Unknown chore assignee")
+    validate_chore_schedule(schedule, data)
     result = deepcopy(data)
     result["chores"].append(
         Chore(
@@ -46,6 +47,8 @@ def add_chore(data, *, title, assignee_ids, points=0, recurrence="daily",
             description, rotation_days, rotation_start,
         ).to_dict()
     )
+    if schedule is not None:
+        result["chores"][-1]["schedule"] = deepcopy(schedule)
     return result
 
 
@@ -75,7 +78,7 @@ def claim_chore(data, *, chore_id, member_id, day: date):
     # completions or credit while an assigned member is away.
     if data.get("presence", {}).get(member_id) is False:
         raise ValueError("Chore claims are paused while this member is away")
-    if schedule_status(data, day) != "active":
+    if not is_chore_due(data, chore, day):
         raise ValueError("Chores are not scheduled for today")
     if member_id not in due_assignments(data, day).get(chore_id, []):
         raise ValueError("This rotating chore is assigned to another member today")
