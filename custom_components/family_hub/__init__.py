@@ -5,6 +5,10 @@ WebSocket API is registered once and uses a shared lock for mutations.
 """
 
 import asyncio
+import voluptuous as vol
+from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.exceptions import HomeAssistantError
+from .recipes import add_recipe
 from datetime import timedelta
 from homeassistant.helpers.event import async_track_time_interval
 from .api import register_api
@@ -19,6 +23,29 @@ async def async_setup(hass, config):
     """Register authenticated API endpoints once per Home Assistant process."""
     hass.data.setdefault(DOMAIN + "_mutation_lock", asyncio.Lock())
     register_api(hass)
+    async def save_recipe(call):
+        try:
+            async with hass.data[DOMAIN + "_mutation_lock"]:
+                entries = hass.data.get(DOMAIN, {})
+                if len(entries) != 1:
+                    raise ValueError("Exactly one configured household is required")
+                store = next(iter(entries.values()))
+                snapshot = await store.snapshot()
+                updated = add_recipe(snapshot, **dict(call.data))
+                await store.save(updated)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise HomeAssistantError(str(exc)) from exc
+
+    async_register_admin_service(
+        hass, DOMAIN, "add_recipe", save_recipe,
+        schema=vol.Schema({
+            vol.Required("title"): str,
+            vol.Required("servings"): vol.All(int, vol.Range(min=1, max=100)),
+            vol.Required("ingredients"): [dict],
+            vol.Optional("instructions", default=""): str,
+            vol.Optional("source_url", default=""): str,
+        }),
+    )
     await register_frontend(hass)
     return True
 

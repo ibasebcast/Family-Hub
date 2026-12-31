@@ -1,0 +1,27 @@
+add_recipe:
+  name: Add recipe
+  description: Save a custom recipe to the Family Hub recipe book.
+  fields:
+    title:
+      required: true
+      selector:
+        text:
+    servings:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+    ingredients:
+      required: true
+      description: List of objects containing name, amount and unit.
+      selector:
+        object:
+    instructions:
+      selector:
+        text:
+          multiline: true
+    source_url:
+      selector:
+        text:

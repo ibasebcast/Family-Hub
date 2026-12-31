@@ -64,8 +64,21 @@ async def test_integration_setup_registers_api_and_frontend(monkeypatch):
     frontend = AsyncMock()
     monkeypatch.setattr("custom_components.family_hub.register_api", registered.append)
     monkeypatch.setattr("custom_components.family_hub.register_frontend", frontend)
-    hass = SimpleNamespace(data={})
+    services = []
+    monkeypatch.setattr("custom_components.family_hub.async_register_admin_service", lambda *args, **kwargs: services.append((args, kwargs)))
+    hass = fake_hass(empty_household())
     assert await async_setup(hass, {}) is True
+    args, kwargs = services[0]
+    assert args[:3] == (hass, DOMAIN, "add_recipe")
+    payload = kwargs["schema"]({"title": "Test recipe", "servings": 2, "ingredients": [{"name": "Rice", "amount": 1, "unit": "cup"}]})
+    await args[3](SimpleNamespace(data=payload))
+    store = hass.data[DOMAIN]["entry"]
+    assert store.save_count == 1
+    assert store.data["recipes"][0]["title"] == "Test recipe"
+    from homeassistant.exceptions import HomeAssistantError
+    with pytest.raises(HomeAssistantError):
+        await args[3](SimpleNamespace(data={**payload, "ingredients": []}))
+    assert store.save_count == 1
     assert registered == [hass]
     frontend.assert_awaited_once_with(hass)
     assert DOMAIN + "_mutation_lock" in hass.data
