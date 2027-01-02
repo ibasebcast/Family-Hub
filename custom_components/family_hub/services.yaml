@@ -25,3 +25,107 @@ add_recipe:
     source_url:
       selector:
         text:
+list_chores:
+  name: List chores, routines, rewards and four weeks of assignments
+  description: List chores, routines, rewards and four weeks of assignments. Administrator access required.
+add_chore:
+  name: Create a chore
+  description: Create a chore. Administrator access required.
+  fields:
+    title:
+      required: true
+      selector:
+        text:
+    assignee_ids:
+      required: true
+      selector:
+        object:
+    description:
+      required: false
+      selector:
+        text:
+    points:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box
+    recurrence:
+      required: false
+      selector:
+        text:
+    approval_required:
+      required: false
+      selector:
+        boolean:
+    rotation_days:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box
+    rotation_start:
+      required: false
+      selector:
+        text:
+    schedule:
+      required: false
+      selector:
+        object:
+edit_chore:
+  name: Edit a chore by ID
+  description: Edit a chore by ID. Administrator access required.
+  fields:
+    record_id:
+      required: true
+      selector:
+        text:
+    changes:
+      required: true
+      selector:
+        object:
+delete_chore:
+  name: Delete an unused chore with confirmation
+  description: Delete an unused chore with confirmation. Administrator access required.
+  fields:
+    record_id:
+      required: true
+      selector:
+        text:
+    confirm:
+      required: true
+      selector:
+        boolean:
+change_chore_schedule:
+  name: Manage the household chore schedule
+  description: Manage the household chore schedule. Administrator access required.
+  fields:
+    action:
+      required: true
+      selector:
+        text:
+    anchor:
+      required: false
+      selector:
+        text:
+    weeks:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box
+    weekdays:
+      required: false
+      selector:
+        object:
+    until:
+      required: false
+      selector:
+        text:
+    week_of:
+      required: false
+      selector:
+        text:

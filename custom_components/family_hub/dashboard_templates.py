@@ -154,3 +154,61 @@ def templates_for_members(members):
         },
         "members": dashboards,
     }
+
+
+def tablet_dashboard(members, entities=()):
+    """Build a parent-operated tablet from local profiles and HA entities."""
+    def card(name, **options):
+        return {"type": f"custom:family-hub-{name}-card", **options}
+
+    def view(title, path, *cards):
+        return {"title": title, "path": path, "cards": list(cards)}
+
+    people = []
+    for member in members:
+        if member.get("role", "child") != "child":
+            continue
+        suffix = sha256(member["id"].encode()).hexdigest()[:16]
+        personal = member_dashboard(member)["views"][0]["cards"]
+        people.append(view(member["name"], "day-" + suffix, *personal))
+
+    security = []
+    for entity in sorted(entities):
+        if entity.startswith("alarm_control_panel."):
+            security.append({"type": "alarm-panel", "entity": entity,
+                             "states": ["arm_home", "arm_away"]})
+        elif entity.startswith("lock."):
+            security.append({"type": "tile", "entity": entity,
+                             "icon_tap_action": {"action": "more-info"}})
+        elif entity.startswith("camera."):
+            security.append({"type": "picture-entity", "entity": entity,
+                             "show_state": False})
+    if not any(c["type"] == "alarm-panel" for c in security):
+        security.insert(0, {"type": "markdown", "content":
+                            "No alarm panel detected at setup. Add an Alarm Panel card here."})
+    pages = [
+        view("Chores", "chores", card("manage", default_tab="chores")),
+        view("Approvals", "approvals", card("approvals"), card("rewards-queue")),
+        *people,
+        view("Security", "security", *security),
+        view("Shopping", "shopping", card("shopping")),
+        view("Pantry", "pantry", card("recipes", default_tab="pantry")),
+        view("Meals", "meals", card("meals"), card("recipes")),
+        view("Routines", "routines", card("routines"), card("custody")),
+        view("Rewards", "rewards", card("manage", default_tab="rewards")),
+        view("Calendar", "calendar", card("calendar")),
+    ]
+    icons = {"chores": "clipboard-check-outline", "approvals": "check-decagram",
+             "security": "shield-home", "shopping": "cart-outline",
+             "pantry": "food-apple-outline", "meals": "silverware-fork-knife",
+             "routines": "repeat", "rewards": "gift-outline", "calendar": "calendar"}
+    grid = {"type": "grid", "columns": 3, "square": False, "cards": [
+        {"type": "button", "name": page["title"], "icon_height": "36px",
+         "icon": "mdi:" + icons.get(page["path"], "account-circle"),
+         "tap_action": {"action": "navigate",
+                        "navigation_path": "/family-hub-tablet/" + page["path"]}}
+        for page in pages
+    ]}
+    home = view("Today", "today", grid, card("overview", default_view="day"),
+                card("weather"))
+    return {"title": "Family Tablet", "views": [home, *pages]}

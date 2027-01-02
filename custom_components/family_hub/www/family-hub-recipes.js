@@ -24,7 +24,7 @@
       this.query="";this.protein="chicken";this.ingredient="";this.resultMode="";this.searchSeq=0;
       this.error="";this.notice="";this.busy=false;this.seq=0;
     }
-    setConfig(config) { this.config=config||{};this.render(); }
+    setConfig(config) { this.config=config||{};if(config?.default_tab==="pantry")this.tab="pantry";this.render(); }
     set hass(value) {
       const first=!this._hass;this._hass=value;if(first)this.refresh();
     }
