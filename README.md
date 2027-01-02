@@ -4,9 +4,26 @@ Family Hub is an open-source HACS-ready custom integration for managing family
 calendars, chores, rewards, routines, rotating schedules, shopping, meals and
 per-member Home Assistant room controls and scheduled reminders.
 
-> **Development status:** This is not yet a stable release. The first release
-> remains gated on successful Home Assistant installation testing. Existing
-> household data is preserved across updates.
+**Stable 0.1.0** is intended for a self-hosted household. Install the numbered release and restart Home Assistant. Existing household data is preserved.
+
+## Family Tablet
+
+Open **Family Tablet** at `/family-hub-tablet/today` from an administrator session.
+The tablet has full administrator privileges. Keep it supervised and lock the
+device when unattended. Use Family Hub Display for a read-only shared screen.
+The new dashboard uses local child profiles and available alarm, lock and
+camera entities at first setup. Edit the dashboard in Home Assistant to adjust
+the generated pages after changing profiles or devices.
+
+Use **Chores** to assign work, change points or adjust the schedule, and
+**Approvals** to review claims. Select a child to see their own tasks and routines.
+Shopping, Pantry, Meals, Calendar and Rewards have dedicated shortcuts.
+
+Administrators can call `family_hub.list_chores` for current assignments, member
+IDs, routines, reward prices and a four-week preview. Use `family_hub.add_chore`,
+`family_hub.edit_chore` (record_id and changes), or `family_hub.change_chore_schedule`
+to make updates. Deleting an unused chore requires `family_hub.delete_chore`
+with record_id and confirm set to true. Completion history is protected.
 
 ## Built-in experiences
 
@@ -28,7 +45,7 @@ New member dashboards are created when members are added or restored from
 backup. Existing dashboards, including user-customized layouts, are never
 overwritten by Family Hub during later integration loads.
 
-## Unified family command center (development build)
+## Unified family command center
 
 The Family Hub **Home** and **Family Hub Display** default views now use one
 full-width, responsive calendar-first command center inspired by family calendar
@@ -45,7 +62,7 @@ products and chore dashboards, with an original implementation:
   directly from Home. The wall display is strictly read-only, even if opened
   by an administrator account.
 
-This project is pre-release. Existing stock Home/Display layouts installed by
+Existing stock Home/Display layouts installed by
 earlier development builds are upgraded in place if they still match the old
 bundled layout. A customized view, any other dashboard and all household
 storage are left unchanged. For a new installation the unified view is the
@@ -67,7 +84,7 @@ is marked undone, never erased. The read-only wall display cannot undo
 chores; only the administrator or the member authorized for that claim
 can use the action.
 
-## Recipes, Pantry and shopping (development build)
+## Recipes, Pantry and shopping
 
 **Family Hub → Planning → Recipes & Pantry** combines a recipe library with
 a remembered pantry inventory and quick ingredient checkboxes:
@@ -106,10 +123,8 @@ between mass and volume without ingredient density information. Unrecognized
 provider measurements such as "to taste" are flagged for manual review.
 
 **Recipe provider and licensing:** TheMealDB's documented key `1` is used
-only for this unreleased development build. TheMealDB states public production
-applications require a supporter/production key. This preview discovery
-provider must be replaced with a licensed production configuration before a
-stable public release. Attribution and original recipe links are retained.
+for personal testing of recipe discovery. For a public production deployment,
+configure a licensed provider key in the recipe source first. Attribution and original recipe links are retained.
 There is no Spoonacular API key storage, Mealie sync, or direct retailer cart
 checkout in this build yet. Local recipe, pantry, and shopping operations
 work without a network connection; provider search/import does not.
@@ -264,8 +279,8 @@ event details; free/busy-only sharing cannot reveal event titles.
 ## If a card says "Custom element doesn't exist"
 
 This means the dashboard was created, but the browser did not load its
-JavaScript resource. Update Family Hub from HACS to the latest development
-revision, restart Home Assistant so its Python integration is reloaded, then
+JavaScript resource. Update Family Hub from HACS to the latest stable
+release, restart Home Assistant so its Python integration is reloaded, then
 hard-refresh the browser (Ctrl+Shift+R). No dashboard deletion is needed.
 
 For storage-managed resources, open **Settings → Dashboards → Resources**
@@ -289,8 +304,7 @@ automatic-dashboard tests cover fresh setup, idempotent reloads, new members,
 previously customized dashboards, rollback on failures and privacy boundaries.
 
 Automated tests do **not** replace an end-to-end smoke test in a running Home
-Assistant instance. No stable release is planned until that verification is
-complete.
+Assistant instance.
 
 ### Chore scheduling and balanced rotations
 
