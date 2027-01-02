@@ -4,7 +4,7 @@ Family Hub is an open-source HACS-ready custom integration for managing family
 calendars, chores, rewards, routines, rotating schedules, shopping, meals and
 per-member Home Assistant room controls and scheduled reminders.
 
-**Stable 0.1.0** is intended for a self-hosted household. Install the numbered release and restart Home Assistant. Existing household data is preserved.
+**Stable 0.1.2** is intended for a self-hosted household. Install the numbered release and restart Home Assistant. Existing household data is preserved.
 
 ## Family Tablet
 
@@ -336,3 +336,19 @@ Existing stored chores, point balances, and completion records are preserved.
 The Home Assistant backend is authoritative for daily assignments and rejects
 claims outside an active schedule; family, wall and member cards use the same
 assignments, and refresh periodically.
+
+## Shared household tablet
+
+For a dedicated non-admin account, use the administrator action
+`family_hub.tablet_access` with the Home Assistant user ID and `enabled: true`.
+Open **Family Hub · Tablet** at `/family-hub-home/today`. The sidebar entry is
+shared, but only administrators and enrolled accounts receive the shared data.
+Set enabled to false to revoke access. Enrollment is stored locally outside
+household exports.
+
+Anyone using the enrolled account can claim chores and request rewards for
+any child, see shared calendars, update shopping and pantry amounts, and plan
+meals. Keep approvals and management on the admin dashboard. The Security
+tab uses Home Assistant camera permissions and native numeric-code alarm
+panels. Configure alarm codes and device permissions at the device or
+integration level. Dashboard visibility alone does not secure devices.

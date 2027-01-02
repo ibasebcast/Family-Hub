@@ -28,6 +28,19 @@ def chore_report(data, today):
 
 
 def register_chore_actions(hass):
+    async def tablet_access(call):
+        from .tablet import configure
+        try:
+            return await configure(hass, **dict(call.data))
+        except (ValueError, RuntimeError, KeyError) as exc:
+            raise HomeAssistantError(str(exc)) from exc
+
+    async_register_admin_service(
+        hass, DOMAIN, "tablet_access", tablet_access,
+        schema=vol.Schema({vol.Required("user_id"): str, vol.Required("enabled"): bool}),
+        supports_response=SupportsResponse.ONLY,
+    )
+
     async def read(call):
         try:
             data = await _store(hass).snapshot()

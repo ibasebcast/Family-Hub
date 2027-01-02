@@ -10,6 +10,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from .const import DOMAIN
+from . import tablet
 from .household import add_chore, add_member, add_reward, claim_chore, unclaim_chore, review_chore, redeem_reward
 from .organizer import add_event, add_meal, add_shopping_item, set_shopping_checked
 from .routines import add_routine, complete_routine_step, set_presence
@@ -323,10 +324,20 @@ async def websocket_state(hass, connection, msg):
         due = due_assignments(data, today)
         summary = schedule_summary(data, today)
         if connection.user.is_admin:
+            data["shared_tablet"] = True
             data["due_chores"] = due
             data["chore_schedule_summary"] = summary
             data["chore_schedule_preview"] = schedule_preview(data, today)
             connection.send_result(msg["id"], data)
+            return
+        if tablet.authorized(hass, connection.user):
+            state = _display_state(data)
+            state.update(shared_tablet=True, due_chores=due, chore_schedule_summary=summary,
+                         shopping=data["shopping"], pantry=data.get("pantry", []),
+                         presence=data.get("presence", {}))
+            state["completions"] = [{k: c[k] for k in ("chore_id", "member_id", "period", "status")}
+                                    for c in data["completions"] if c["status"] in ("approved", "pending")]
+            connection.send_result(msg["id"], state)
             return
         if _is_display_account(data, connection.user):
             state = _display_state(data)
@@ -398,7 +409,7 @@ async def websocket_calendar(hass, connection, msg):
     """Return upcoming events from selected Home Assistant calendars."""
     try:
         data = await _store(hass).snapshot()
-        if not connection.user.is_admin and not _is_display_account(data, connection.user):
+        if not connection.user.is_admin and not tablet.authorized(hass, connection.user) and not _is_display_account(data, connection.user):
             connection.send_error(msg["id"], "unauthorized", "Shared calendar access required")
             return
         events = await collect_calendar_events(hass, data.get("calendar_entities", []), days=msg["days"])
@@ -586,7 +597,7 @@ def register_api(hass):
             })
             @websocket_api.async_response
             async def handler(hass, connection, msg):
-                if not connection.user.is_admin and name not in ("claim_chore", "unclaim_chore", "redeem_reward", "complete_routine_step", "set_presence", "complete_reminder"):
+                if not connection.user.is_admin and not tablet.authorized(hass, connection.user) and name not in ("claim_chore", "unclaim_chore", "redeem_reward", "complete_routine_step", "set_presence", "complete_reminder"):
                     connection.send_error(msg["id"], "unauthorized", "Administrator required")
                     return
                 try:
@@ -595,8 +606,13 @@ def register_api(hass):
                     async with hass.data[DOMAIN + "_mutation_lock"]:
                         snapshot = await store.snapshot()
                         kwargs = {k: v for k, v in msg.items() if k not in ("id", "type")}
-                        if not can_act_as_member(snapshot, connection.user, kwargs.get("member_id")):
-                            if not connection.user.is_admin:
+                        if not connection.user.is_admin:
+                            if tablet.authorized(hass, connection.user):
+                                if not tablet.permitted(snapshot, name, kwargs):
+                                    raise ValueError("Parent authorization required")
+                            elif (name not in ("claim_chore", "unclaim_chore", "redeem_reward",
+                                              "complete_routine_step", "set_presence", "complete_reminder")
+                                  or not can_act_as_member(snapshot, connection.user, kwargs.get("member_id"))):
                                 raise ValueError("Not authorized for this household member")
                         if name in ADJUSTMENTS:
                             kwargs["actor"] = connection.user.id

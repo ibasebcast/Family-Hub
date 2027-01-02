@@ -509,3 +509,26 @@ async def test_admin_chore_action_round_trip(monkeypatch):
     assert (await call("list_chores"))["chores"][0]["points"] == 10
     await call("delete_chore", record_id=record_id, confirm=True)
     assert (await call("list_chores"))["chores"] == []
+
+
+@pytest.mark.asyncio
+async def test_shared_tablet_scope():
+    from custom_components.family_hub import tablet
+    data = empty_household()
+    data["members"] = [{"name": "Member", "role": "child", "id": "a", "ha_user_id": "private"},
+                       {"name": "Parent", "role": "adult", "id": "b"}]
+    hass = fake_hass(data)
+    hass.data[tablet.KEY] = {"shared"}
+    client = FakeConnection(user("shared"))
+    await api.websocket_state.__wrapped__(hass, client, {"id": 1})
+    assert client.result[1]["shared_tablet"]
+    assert "private" not in str(client.result[1])
+    assert tablet.permitted(data, "claim_chore", {"member_id": "a"})
+    assert not tablet.permitted(data, "claim_chore", {"member_id": "b"})
+    for op in ("review_chore", "credit_chore", "strike_chore", "update_settings",
+               "review_redemption", "edit_record", "add_member", "unclaim_chore"):
+        assert not tablet.permitted(data, op, {"member_id": "a"})
+    hass.data[tablet.KEY].clear()
+    other = FakeConnection(user("shared"))
+    await api.websocket_state.__wrapped__(hass, other, {"id": 2})
+    assert other.error[1] == "unauthorized"
