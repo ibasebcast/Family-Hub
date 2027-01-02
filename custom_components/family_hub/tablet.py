@@ -13,7 +13,7 @@ ORGANIZER = {"add_shopping_item", "set_shopping_checked", "add_meal", "set_pantr
 
 
 def authorized(hass, user):
-    return user.id in hass.data.get(KEY, ())
+    return hass is not None and user.id in hass.data.get(KEY, ())
 
 
 def permitted(data, name, args):
