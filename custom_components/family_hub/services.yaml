@@ -199,3 +199,15 @@ trade_chores:
       required: true
       selector:
         date:
+tablet_access:
+  name: Shared tablet access
+  description: Grant or revoke a non-admin account's shared tablet access.
+  fields:
+    user_id:
+      required: true
+      selector:
+        text:
+    enabled:
+      required: true
+      selector:
+        boolean:

@@ -25,6 +25,9 @@ async def async_setup(hass, config):
     hass.data.setdefault(DOMAIN + "_mutation_lock", asyncio.Lock())
     register_api(hass)
     register_chore_actions(hass)
+    if hasattr(hass, "config"):
+        from .tablet import load_users
+        await load_users(hass)
     async def save_recipe(call):
         try:
             async with hass.data[DOMAIN + "_mutation_lock"]:

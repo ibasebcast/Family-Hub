@@ -864,8 +864,7 @@ class FamilyHubMemberCard extends FamilyHubBase {
       <div class="muted">${escapeHtml(chore.recurrence)} · ${chore.points} points</div></div>
       ${claimed
         ? `<span class="muted">${escapeHtml(claimed.status)}</span>
-          <button class="outline" type="button"
-            data-undo="${escapeHtml(claimed.id)}">Undo</button>`
+          ${claimed.id ? `<button class="outline" type="button" data-undo="${escapeHtml(claimed.id)}">Undo</button>` : ""}`
         : `<button data-chore="${escapeHtml(chore.id)}"
           ${inactive || away ? "disabled" : ""}>${away ? "Paused while away"
             : inactive ? "Not your turn" : "Claim"}</button>`}
@@ -928,3 +927,94 @@ for (const card of [
     window.customCards.push(card);
   }
 }
+
+// Stored Lovelace configuration contains only this card type. Profiles and
+// device controls are resolved after the server checks the current account.
+class FamilyHubSharedCard extends FamilyHubBase {
+  set hass(hass) {
+    super.hass = hass;
+    this.shadowRoot.querySelectorAll("[data-child-card]").forEach(card => card.hass = hass);
+  }
+
+  render() {
+    const data = this.data;
+    if (!data?.shared_tablet) {
+      this.shadowRoot.innerHTML = this.shell(this.error ? "" :
+        (data ? "This account does not have tablet access." : "Opening Family Hub…"));
+      return;
+    }
+    const today = data.chore_schedule_summary.today;
+    const children = data.members.filter(m => m.role === "child");
+    const pages = [["today","Today"], ...children.map(m => ["child-"+m.id,m.name]),
+      ["calendar","Calendar"],["shopping","Shopping"],["pantry","Pantry"],
+      ["meals","Meals"],["security","Security"]];
+    const page = this.page || "today";
+    const member = children.find(m => page === "child-"+m.id);
+    const e = escapeHtml;
+    const cards = [];
+    let body = "";
+    if (member) {
+      cards.push({type:"custom:family-hub-member-card", member_id:member.id});
+      if (data.routines.length) cards.push({type:"custom:family-hub-routines-card",member_id:member.id});
+    } else if (page === "calendar") {
+      cards.push({type:"custom:family-hub-calendar-card",read_only:true});
+    } else if (page === "security") {
+      for (const entity of Object.keys(this._hass.states).sort()) {
+        const attr = this._hass.states[entity].attributes;
+        if (entity.startsWith("alarm_control_panel.") && attr.code_format === "number"
+            && attr.code_arm_required === true)
+          cards.push({type:"alarm-panel",entity,states:["arm_home","arm_away"]});
+        if (entity.startsWith("camera.")) cards.push({type:"picture-entity",entity,show_state:false});
+      }
+      if (!cards.some(c=>c.type==="alarm-panel")) body = "<p>No PIN-enabled alarm available.</p>";
+    } else if (page === "shopping") {
+      body = '<form><input required name="title" placeholder="Shopping item"><input name="quantity" value="1" aria-label="Quantity"><button>Add item</button></form>' +
+        data.shopping.map((s,i)=>`<button data-item="${i}" aria-pressed="${!!s.checked}">${s.checked?"✓":"○"} ${e(s.title)} · ${e(s.quantity)}</button>`).join("");
+    } else if (page === "pantry") {
+      body = '<form><input required name="name" placeholder="Ingredient"><input required type="number" step="any" min="0" name="quantity" placeholder="Total amount"><input required name="unit" value="item" aria-label="Unit"><button>Set total</button></form>' +
+        data.pantry.map(p=>`<p>${e(p.name)} · ${e(p.quantity)} ${e(p.unit)}</p>`).join("");
+    } else if (page === "meals") {
+      body = `<form><input required name="day" type="date" value="${e(today)}"><select name="meal_type"><option>dinner</option><option>breakfast</option><option>lunch</option><option>snack</option></select><input required name="title" placeholder="Meal"><button>Plan meal</button></form>` +
+        data.meals.filter(m=>m.day>=today).sort((a,b)=>a.day.localeCompare(b.day))
+          .map(m=>`<p>${e(m.day)} · ${e(m.meal_type)} · ${e(m.title)}</p>`).join("");
+    } else {
+      cards.push({type:"custom:family-hub-overview-card",default_view:"day",read_only:true});
+    }
+    this.shadowRoot.innerHTML = this.shell(`<style>
+      nav,form{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+      nav button,form button,button[data-item],input,select{min-height:48px;padding:10px 15px;border-radius:14px;font-size:16px}
+      nav button{flex:1 auto;background:#e4edf6;color:#193856}
+      nav button[aria-current=true]{background:#125b59;color:white}
+      form input{min-width:100px;flex:1}button[data-item]{display:block;margin:6px 0;width:100%;text-align:left}
+      button[data-item][aria-pressed=true]{text-decoration:line-through;opacity:.65}
+      main{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}
+    </style><div class="section-head"><h2>Family Hub</h2><button id="reload">Refresh</button></div>
+    <nav>${pages.map(([id,label])=>`<button data-page="${e(id)}" aria-current="${page===id}">${e(label)}</button>`).join("")}</nav>${body}<main></main>`);
+    const root = this.shadowRoot;
+    root.querySelector("#reload").onclick = () => this.refresh();
+    root.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>{
+      this.page=b.dataset.page; this.render(); this.refresh();
+    });
+    root.querySelectorAll("[data-item]").forEach(b=>b.onclick=()=>{
+      const item=data.shopping[b.dataset.item];
+      this.mutate("set_shopping_checked",{item_id:item.id,checked:!item.checked});
+    });
+    const form=root.querySelector("form");
+    if (form) form.onsubmit=event=>{
+      event.preventDefault();
+      form.querySelector("button").disabled=true;
+      this.mutate({shopping:"add_shopping_item",meals:"add_meal",pantry:"set_pantry_item"}[page],
+        Object.fromEntries(new FormData(form)));
+    };
+    const main=root.querySelector("main");
+    if (cards.length) window.loadCardHelpers().then(helpers=>{
+      if (!main.isConnected) return;
+      for (const config of cards) {
+        const card=helpers.createCardElement(config);
+        card.dataset.childCard="1"; card.hass=this._hass; main.appendChild(card);
+      }
+    }).catch(err=>{main.textContent=err.message;});
+  }
+}
+if (!customElements.get("family-hub-shared-card"))
+  customElements.define("family-hub-shared-card",FamilyHubSharedCard);
