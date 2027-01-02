@@ -5,7 +5,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 
-from .api import COMMANDS, _store
+from .api import COMMANDS, ADJUSTMENTS, _store
 from .chore_schedule import due_assignments, schedule_preview, schedule_summary
 from .const import DOMAIN
 from .editing import edit_record, delete_record
@@ -19,6 +19,8 @@ def chore_report(data, today):
         "chores": data["chores"],
         "routines": data["routines"],
         "rewards": data["rewards"],
+        "claims": [{k: c.get(k) for k in ("id", "member_id", "chore_id", "period", "status")}
+                   for c in data["completions"] if c["status"] in ("pending", "approved")][-100:],
         "due": due_assignments(data, today),
         "schedule": schedule_summary(data, today),
         "preview": schedule_preview(data, today),
@@ -44,7 +46,9 @@ def register_chore_actions(hass):
                 elif call.service == "delete_chore":
                     updated = delete_record(data, collection="chores", record_id=args["record_id"])
                 else:
-                    if call.service == "change_chore_schedule":
+                    if call.service in ADJUSTMENTS:
+                        args["actor"] = call.context.user_id
+                    if call.service in ADJUSTMENTS or call.service == "change_chore_schedule":
                         args["day"] = dt_util.now().date()
                     updated = COMMANDS[call.service][0](data, **args)
                 await store.save(updated)
@@ -56,6 +60,7 @@ def register_chore_actions(hass):
         supports_response=SupportsResponse.ONLY,
     )
     schemas = {
+        **{name: COMMANDS[name][1] for name in ADJUSTMENTS | {"add_reward"}},
         "add_chore": COMMANDS["add_chore"][1],
         "change_chore_schedule": COMMANDS["change_chore_schedule"][1],
         "edit_chore": {vol.Required("record_id"): str, vol.Required("changes"): dict},

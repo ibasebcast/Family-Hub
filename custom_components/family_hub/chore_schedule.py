@@ -264,7 +264,15 @@ def due_assignments(data, day):
                             and c["status"] not in ("rejected", "undone")), None)
             if claimed and claimed["member_id"] not in ids:
                 continue
-            ids = [claimed["member_id"] if claimed else ids[index]]
+            owner = ids[index]
+            for trade in reversed(data.get("chore_trades", [])):
+                if (trade["period"] == period and trade["recurrence"] == chore["recurrence"]
+                        and chore["id"] in trade["owners"]):
+                    candidate = trade["owners"][chore["id"]]
+                    if candidate in ids:
+                        owner = candidate
+                    break
+            ids = [claimed["member_id"] if claimed else owner]
         due[chore["id"]] = ids
     return due
 

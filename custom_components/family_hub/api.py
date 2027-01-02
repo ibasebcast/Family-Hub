@@ -36,7 +36,17 @@ from .recipes import (
 )
 from .recipe_sources import search_recipes, lookup_recipe, browse_recipes_by_protein
 
+from .adjustments import credit_chore, strike_chore, trade_chores
+
+ADJUSTMENTS = {"credit_chore", "strike_chore", "trade_chores"}
+
 COMMANDS = {
+    "credit_chore": (credit_chore, {
+        vol.Required("chore_id"): str, vol.Required("member_id"): str,
+        vol.Required("work_date"): str, vol.Required("expected_points"): int}),
+    "strike_chore": (strike_chore, {vol.Required("completion_id"): str}),
+    "trade_chores": (trade_chores, {vol.Required(key): str for key in
+        ("first", "second", "first_owner", "second_owner", "work_date")}),
     "change_chore_schedule": (change_chore_schedule, {
         vol.Required("action"): vol.In(["configure", "pause", "resume", "skip", "forward", "backward"]),
         vol.Optional("anchor"): str,
@@ -335,6 +345,8 @@ async def websocket_state(hass, connection, msg):
         data["due_chores"] = {key: [allowed] for key, ids in due.items() if allowed in ids}
         data["chore_schedule_summary"] = {"status": summary["status"], "today": summary["today"]}
         data.pop("chore_schedule", None)
+        data.pop("chore_trades", None)
+        data.pop("chore_audit", None)
         data["members"] = [member]
         data["chores"] = [c for c in data["chores"] if allowed in c["assignee_ids"]]
         data["completions"] = [c for c in data["completions"] if c["member_id"] == allowed]
@@ -586,7 +598,9 @@ def register_api(hass):
                         if not can_act_as_member(snapshot, connection.user, kwargs.get("member_id")):
                             if not connection.user.is_admin:
                                 raise ValueError("Not authorized for this household member")
-                        if name in ("claim_chore", "change_chore_schedule"):
+                        if name in ADJUSTMENTS:
+                            kwargs["actor"] = connection.user.id
+                        if name in ADJUSTMENTS or name in ("claim_chore", "change_chore_schedule"):
                             from homeassistant.util import dt as dt_util
                             kwargs["day"] = dt_util.now().date()
                         if name == "complete_routine_step" and not connection.user.is_admin:
