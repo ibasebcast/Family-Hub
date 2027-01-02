@@ -12,6 +12,7 @@ from .recipes import add_recipe
 from datetime import timedelta
 from homeassistant.helpers.event import async_track_time_interval
 from .api import register_api
+from .chore_actions import register_chore_actions
 from .const import DOMAIN
 from .storage import HouseholdStorage
 from .frontend import register_frontend, async_ensure_lovelace_resources
@@ -23,6 +24,7 @@ async def async_setup(hass, config):
     """Register authenticated API endpoints once per Home Assistant process."""
     hass.data.setdefault(DOMAIN + "_mutation_lock", asyncio.Lock())
     register_api(hass)
+    register_chore_actions(hass)
     async def save_recipe(call):
         try:
             async with hass.data[DOMAIN + "_mutation_lock"]:

@@ -17,7 +17,7 @@ from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.components.lovelace.dashboard import DashboardsCollection
 
 from .const import DOMAIN
-from .dashboard_templates import templates_for_members, family_dashboard
+from .dashboard_templates import templates_for_members, family_dashboard, tablet_dashboard
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -151,7 +151,16 @@ async def async_ensure_dashboards(hass, members):
 
     collection = _live_dashboard_collection(hass)
     requested = templates_for_members(members)
-    templates = [requested["family"], requested["wall"], *requested["members"]]
+    entities = set()
+    if hasattr(hass, "states"):
+        from homeassistant.helpers import entity_registry
+        entities.update(hass.states.async_entity_ids())
+        # On cold boot alarm and camera platforms may still be starting.
+        entities.update(entry.entity_id for entry in entity_registry.async_get(hass).entities.values()
+                        if not entry.disabled and not entry.hidden_by)
+    tablet = {"url_path": "family-hub-tablet", "title": "Family Tablet",
+              "icon": "mdi:tablet-dashboard", "config": tablet_dashboard(members, entities)}
+    templates = [requested["family"], requested["wall"], tablet, *requested["members"]]
 
     lock = hass.data.setdefault(_DASHBOARD_LOCK_KEY, asyncio.Lock())
     created_count = 0
@@ -188,8 +197,8 @@ async def async_ensure_dashboards(hass, members):
                 "url_path": path,
                 "title": item["title"],
                 "icon": item["icon"],
-                "require_admin": path == "family-hub",
-                "show_in_sidebar": path == "family-hub",
+                "require_admin": path in ("family-hub", "family-hub-tablet"),
+                "show_in_sidebar": path in ("family-hub", "family-hub-tablet"),
             }
             created = await collection.async_create_item(metadata)
             try:

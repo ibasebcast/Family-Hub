@@ -28,7 +28,7 @@
       this.dashboardLinks = [];
     }
 
-    setConfig(config) { this.config = config; this.render(); }
+    setConfig(config) { this.config = config; if (["chores","rewards"].includes(config?.default_tab)) this.tab = config.default_tab; this.render(); }
     set hass(value) {
       const initial = !this._hass;
       this._hass = value;
