@@ -66,9 +66,10 @@ async def test_integration_setup_registers_api_and_frontend(monkeypatch):
     monkeypatch.setattr("custom_components.family_hub.register_frontend", frontend)
     services = []
     monkeypatch.setattr("custom_components.family_hub.async_register_admin_service", lambda *args, **kwargs: services.append((args, kwargs)))
+    monkeypatch.setattr("custom_components.family_hub.chore_actions.async_register_admin_service", lambda *args, **kwargs: services.append((args, kwargs)))
     hass = fake_hass(empty_household())
     assert await async_setup(hass, {}) is True
-    args, kwargs = services[0]
+    args, kwargs = next(item for item in services if item[0][2] == "add_recipe")
     assert args[:3] == (hass, DOMAIN, "add_recipe")
     payload = kwargs["schema"]({"title": "Test recipe", "servings": 2, "ingredients": [{"name": "Rice", "amount": 1, "unit": "cup"}]})
     await args[3](SimpleNamespace(data=payload))
@@ -481,3 +482,30 @@ async def test_authenticated_chore_undo_restores_a_claim_and_reverses_points(mon
     })
     assert repeated.error[1] == "invalid_request"
     assert hass.data[DOMAIN]["entry"].save_count == 1
+
+
+@pytest.mark.asyncio
+async def test_admin_chore_action_round_trip(monkeypatch):
+    from custom_components.family_hub import chore_actions
+    from custom_components.family_hub.household import add_member
+    data = add_member(empty_household(), name="Member")
+    hass = fake_hass(data)
+    actions = {}
+
+    def capture(instance, domain, name, handler, schema, **options):
+        assert instance is hass and domain == DOMAIN
+        actions[name] = (handler, schema)
+
+    monkeypatch.setattr(chore_actions, "async_register_admin_service", capture)
+    chore_actions.register_chore_actions(hass)
+
+    async def call(name, **fields):
+        handler, schema = actions[name]
+        return await handler(SimpleNamespace(service=name, data=schema(fields)))
+
+    await call("add_chore", title="Sweep", assignee_ids=[data["members"][0]["id"]])
+    record_id = (await call("list_chores"))["chores"][0]["id"]
+    await call("edit_chore", record_id=record_id, changes={"points": 10})
+    assert (await call("list_chores"))["chores"][0]["points"] == 10
+    await call("delete_chore", record_id=record_id, confirm=True)
+    assert (await call("list_chores"))["chores"] == []
