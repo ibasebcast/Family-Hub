@@ -129,3 +129,73 @@ change_chore_schedule:
       required: false
       selector:
         text:
+add_reward:
+  name: Add reward
+  fields:
+    title:
+      required: true
+      selector:
+        text:
+    cost:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box
+    description:
+      required: false
+      selector:
+        text:
+credit_chore:
+  name: Credit chore
+  fields:
+    chore_id:
+      required: true
+      selector:
+        text:
+    member_id:
+      required: true
+      selector:
+        text:
+    work_date:
+      required: true
+      selector:
+        date:
+    expected_points:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box
+strike_chore:
+  name: Strike chore
+  fields:
+    completion_id:
+      required: true
+      selector:
+        text:
+trade_chores:
+  name: Trade chores
+  fields:
+    first:
+      required: true
+      selector:
+        text:
+    second:
+      required: true
+      selector:
+        text:
+    first_owner:
+      required: true
+      selector:
+        text:
+    second_owner:
+      required: true
+      selector:
+        text:
+    work_date:
+      required: true
+      selector:
+        date:

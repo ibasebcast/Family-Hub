@@ -475,6 +475,83 @@
     }
 
 
+    adjustments(data) {
+      const today = data.chore_schedule_summary?.today || this.todayKey();
+      const name = id => data.members?.find(m => m.id === id)?.name || "Unknown";
+      const title = id => data.chores?.find(c => c.id === id)?.title || "Archived";
+      const choices = (data.chores || []).flatMap(c => c.assignee_ids.map(id =>
+        [c.id, id, c.points, c.title + " · " + name(id) + " · " + c.points + " points"]));
+      this.creditChoices = choices;
+      const claims = (data.completions || []).filter(c =>
+        ["pending","approved"].includes(c.status)).reverse();
+      const dates = (data.chore_schedule_preview || []).filter(d => d.day >= today &&
+        Object.keys(d.assignments).length);
+      const when = dates.find(d => d.day === this.tradeDay) || dates[0];
+      this.swapChoices = (data.chores || []).filter(c => c.rotation_days &&
+        when?.assignments[c.id]?.length === 1 && !claims.some(x => x.chore_id === c.id &&
+          x.period === (c.recurrence === "weekly" ? this.weekStart(when.day) : when.day)))
+        .map(c => [c.id, when.assignments[c.id][0], c.recurrence,
+          c.title + " · " + name(when.assignments[c.id][0]) + " · " + c.recurrence]);
+      const options = rows => rows.map((r,i) => `<option value="${i}">${esc(r[3])}</option>`).join("");
+      return `<section class="editor"><h3>Corrections & trades</h3>
+        <details><summary>Credit missed work</summary>
+        <p>Parent override. Uses current points and recurrence, even on a day off.</p>
+        <form class="fields" id="credit"><label>Work date<input name="work" type="date" max="${today}" value="${today}" required></label>
+        <label>Chore and recipient<select name="choice" required>${options(choices)}</select></label>
+        <button>Give credit</button></form></details>
+        <details><summary>Strike a claim</summary><p>Weekly periods show the Monday date. Approved points will be reversed.</p>
+        <form class="fields" id="strike"><label>Period, chore and member<select name="claim" required>
+        <option value="">Select claim</option>${claims.map(c => `<option value="${esc(c.id)}">${esc([c.period,title(c.chore_id),name(c.member_id),c.status].join(" · "))}</option>`).join("")}</select></label>
+        <button>Strike claim</button></form></details>
+        <details ${this.tradeDay ? "open" : ""}><summary>Trade rotating chores</summary>
+        <p>Confirm both children agree. Swap two daily chores for one day or two weekly chores for one week. Points stay with the task.</p>
+        <form class="fields" id="swap"><label>Day<select required name="work">${dates.map(d =>
+          `<option ${when === d ? "selected" : ""}>${esc(d.day)}</option>`).join("")}</select></label>
+        <label>First chore<select name="first" required>${options(this.swapChoices)}</select></label>
+        <label>Second chore<select name="second" required><option value="">Select a different owner</option>${options(this.swapChoices)}</select></label>
+        <button>Confirm trade</button></form></details></section>`;
+    }
+
+    weekStart(key) {
+      const date = new Date(key + "T00:00:00Z");
+      date.setUTCDate(date.getUTCDate() - (date.getUTCDay()+6)%7);
+      return date.toISOString().slice(0,10);
+    }
+
+    bindAdjustments(root) {
+      const swap = root.querySelector("#swap");
+      if (!swap?.elements) return;
+      swap.elements.work.onchange = e => { this.tradeDay = e.target.value; this.render(); };
+      for (const id of ["credit","strike","swap"]) {
+        const form = root.querySelector("#"+id);
+        form.onsubmit = async event => {
+          event.preventDefault();
+          const f = Object.fromEntries(new FormData(form));
+          let action, fields, message;
+          if (id === "credit") {
+            const [chore_id,member_id,expected_points,label] = this.creditChoices[f.choice];
+            action = "credit_chore";
+            fields = {chore_id,member_id,expected_points,work_date:f.work};
+            message = "Approve " + label + " for " + f.work + "?";
+          } else if (id === "strike") {
+            action = "strike_chore";
+            fields = {completion_id:f.claim};
+            message = "Reverse this claim? " + form.elements.claim.selectedOptions[0].text;
+          } else {
+            const [first,first_owner,,a] = this.swapChoices[f.first];
+            const [second,second_owner,,b] = this.swapChoices[f.second];
+            action = "trade_chores";
+            fields = {first,second,first_owner,second_owner,work_date:f.work};
+            message = "Swap " + a + " with " + b + " for " + f.work + "?";
+          }
+          if (!window.confirm(message)) return;
+          const button = form.querySelector("button");
+          button.disabled = true;
+          try { await this.command(action, fields); } finally { button.disabled = false; }
+        };
+      }
+    }
+
     render() {
       if (!this.shadowRoot) return;
       const data = this.data || {};
@@ -558,7 +635,7 @@
       const choreSchedule = data.chore_schedule_summary || {};
       const preview = data.chore_schedule_preview || [];
       const weekIndex = Math.min(this.choreWeekIndex || 0, Math.max(0, Math.ceil(preview.length / 7) - 1));
-      const schedulePanel = `<section class="editor">
+      const schedulePanel = `${this.tab === "chores" ? this.adjustments(data) : ""}<section class="editor">
         <h3>Chore schedule</h3>
         <p class="hint">Current status: <strong>${esc(choreSchedule.status || "active")}</strong>.
           Pause, skip or shift without changing existing points or completion history.</p>
@@ -748,6 +825,7 @@
         event.preventDefault();
         this.saveEditor(this.editing.collection, this.editing.recordId, editorForm);
       };
+      this.bindAdjustments(root);
       const scheduleForm = root.querySelector("#chore-schedule-form");
       if (scheduleForm) {
         scheduleForm.onsubmit = event => {
